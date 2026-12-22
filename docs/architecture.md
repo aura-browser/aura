@@ -32,9 +32,9 @@ Aura 由 **三个独立组件仓库** 与 **一个组合仓库（umbrella）** �
 
 各仓库的详细文档：
 
-- [repos/aui/README.md](../repos/aui/README.md) 与 [repos/aui/docs/aui-language.md](../repos/aui/docs/aui-language.md)
-- [repos/logic/README.md](../repos/logic/README.md) 与 [repos/logic/docs/scripting.md](../repos/logic/docs/scripting.md)
-- [repos/browser/README.md](../repos/browser/README.md) 与 [repos/browser/docs/architecture.md](../repos/browser/docs/architecture.md)
+- [aui README](https://github.com/aura-browser/aui#readme) 与 [AuraUI 语言文档](https://github.com/aura-browser/aui/blob/main/docs/aui-language.md)
+- [logic README](https://github.com/aura-browser/logic#readme) 与 [TypeLua 脚本与 API](https://github.com/aura-browser/logic/blob/main/docs/scripting.md)
+- [browser README](https://github.com/aura-browser/browser#readme) 与 [浏览器引擎架构](https://github.com/aura-browser/browser/blob/main/docs/architecture.md)
 
 ## 1. 仓库边界与依赖方向
 
@@ -87,7 +87,7 @@ Aura 由 **三个独立组件仓库** 与 **一个组合仓库（umbrella）** �
 - **网络策略**：仅 `http/https`、逐跳重定向校验、DNS 解析后校验并 `resolve_to_addrs` 固定、禁用系统代理、公网来源禁止访问私有/回环/链路本地等网段、CORS 全流程、跨源不带 Cookie、Cookie 仅内存、硬性响应上限与图片解码限制。
 - **持久化**：`state.json` 读取白名单清洗，写入用临时文件 + `sync_all` + `rename` 原子替换（0700/0600）；`--private` 完全不触碰磁盘。
 
-细节见 [repos/browser/docs/architecture.md](../repos/browser/docs/architecture.md)。
+细节见 [浏览器引擎架构](https://github.com/aura-browser/browser/blob/main/docs/architecture.md)。
 
 ## 5. 桌面外壳（本仓库 `crates/aura-ui`）
 

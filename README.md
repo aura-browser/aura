@@ -52,11 +52,11 @@ Aura 被拆分为 **3 个独立组件仓库**（各自可独立构建与测试�
 | **TypeLua**（`repos/TypeLua/`） | 上游 TypeLua 编译器仓库 + 新增的 `cmd/aura-tlua-bridge`（Go c-archive 桥，已提交在其 `main` 分支） | 上游 |
 | **本组合仓库**（umbrella） | `crates/aura-ui`（Arc 风格桌面外壳，binary `aura`）、`crates/aura-demo`（演示站点服务器）、`site/`、`examples/`、文档与截图；`repos/*` 用 git submodule 固定各组件提交 | 2 |
 
-组件之间只通过窄接口交互：`aura-aui-render` 定义 [`AuiHost`](repos/aui/crates/aura-aui-render/src/host.rs) trait（宿主提供图片、回调、链接点击），`aura-logic` 产出经过校验的 `WidgetNode` 与 `HostAction` 队列，`aura-browser` 消费它们并由组合仓库的外壳渲染。各组件仓库的文档：
+组件之间只通过窄接口交互：`aura-aui-render` 定义 [`AuiHost`](https://github.com/aura-browser/aui/blob/main/crates/aura-aui-render/src/host.rs) trait（宿主提供图片、回调、链接点击），`aura-logic` 产出经过校验的 `WidgetNode` 与 `HostAction` 队列，`aura-browser` 消费它们并由组合仓库的外壳渲染。各组件仓库的文档：
 
-- AuraUI 渲染引擎：[`repos/aui/README.md`](repos/aui/README.md)、[`repos/aui/docs/aui-language.md`](repos/aui/docs/aui-language.md)
-- TypeLua 逻辑引擎：[`repos/logic/README.md`](repos/logic/README.md)、[`repos/logic/docs/scripting.md`](repos/logic/docs/scripting.md)
-- 浏览器引擎与网络层：[`repos/browser/README.md`](repos/browser/README.md)、[`repos/browser/docs/architecture.md`](repos/browser/docs/architecture.md)
+- AuraUI 渲染引擎：[aui README](https://github.com/aura-browser/aui#readme)、[AuraUI 语言文档](https://github.com/aura-browser/aui/blob/main/docs/aui-language.md)
+- TypeLua 逻辑引擎：[logic README](https://github.com/aura-browser/logic#readme)、[TypeLua 脚本与 API](https://github.com/aura-browser/logic/blob/main/docs/scripting.md)
+- 浏览器引擎与网络层：[browser README](https://github.com/aura-browser/browser#readme)、[引擎架构](https://github.com/aura-browser/browser/blob/main/docs/architecture.md)
 
 ---
 
@@ -97,10 +97,10 @@ Aura 被拆分为 **3 个独立组件仓库**（各自可独立构建与测试�
 
 环境要求：现代稳定版 Rust（本仓库在 Rust 1.99 / Linux aarch64 上开发验证）、Linux 图形环境（X11/Wayland + OpenGL，或 Mesa 软件渲染；`eframe` 使用 glow 后端）。构建 `aura-ui` 需要系统有 C 编译器（`mlua` vendored Lua 5.4 与 Go 静态库链接使用）。
 
-本仓库通过 git submodule 组合三个组件仓库（`repos/aui`、`repos/logic`、`repos/browser`）与上游 TypeLua（`repos/TypeLua`）。当前目录已检出并初始化；从裸仓库重新检出时：
+本仓库通过 git submodule 组合三个组件仓库（`repos/aui`、`repos/logic`、`repos/browser`）与上游 TypeLua 的 fork（`repos/TypeLua`，含 `cmd/aura-tlua-bridge`）。克隆时请带上 submodules：
 
 ```bash
-git -c protocol.file.allow=always clone --recurse-submodules /home/tang/aura-remotes/aura.git aura
+git clone --recurse-submodules https://github.com/aura-browser/aura.git
 # 或已有克隆：
 git submodule update --init --recursive
 ```
@@ -266,7 +266,7 @@ Card(gradient: @({theme.accentSoft, theme.surface})) { ... }
 
 可用键：`bg`, `surface`, `surface2`, `text`, `muted`, `border`, `accent`, `accentSoft`, `accentInk`, `warm`, `danger`, `onAccent`, `sky`。内置的 Settings 页面可在亮/暗主题间切换，所有页面（包括远程页面）会自动用新主题重新渲染。
 
-完整参考见 [repos/aui/docs/aui-language.md](repos/aui/docs/aui-language.md)。
+完整参考见 [AuraUI 语言文档](https://github.com/aura-browser/aui/blob/main/docs/aui-language.md)。
 
 ---
 
@@ -297,7 +297,7 @@ line 9:9  type '42' is not assignable to type 'string'  [TL3010]
 
 > TypeLua 的 `import` / 跨文件模块在当前的单文件页面模型下不可用（编译器会报 `TL4002`）；每个页面是自包含的 `.aui` 文档。TypeLua 的语言特性（类型、泛型、类、枚举、接口、宏、`defer`、`async/await`、`spawn`、`chan<T>`、`select` 等）仍然可用（并发调度器在沙箱内工作，且同样受时间/内存预算约束）。
 
-详细说明与示例见 [repos/logic/docs/scripting.md](repos/logic/docs/scripting.md)。
+详细说明与示例见 [TypeLua 脚本与 API](https://github.com/aura-browser/logic/blob/main/docs/scripting.md)。
 
 ---
 
@@ -454,9 +454,9 @@ cargo test --workspace
 
 进一步阅读：
 
-- [repos/aui/docs/aui-language.md](repos/aui/docs/aui-language.md) — AuraUI 语法、组件属性、布局规则、主题令牌
-- [repos/logic/docs/scripting.md](repos/logic/docs/scripting.md) — TypeLua 执行模型、sandbox、`browser.*` API、fetch/CORS 语义
-- [repos/browser/docs/architecture.md](repos/browser/docs/architecture.md) — 浏览器引擎状态机、网络策略与线程模型
+- [AuraUI 语言文档](https://github.com/aura-browser/aui/blob/main/docs/aui-language.md) — AuraUI 语法、组件属性、布局规则、主题令牌
+- [TypeLua 脚本与 API](https://github.com/aura-browser/logic/blob/main/docs/scripting.md) — TypeLua 执行模型、sandbox、`browser.*` API、fetch/CORS 语义
+- [浏览器引擎架构](https://github.com/aura-browser/browser/blob/main/docs/architecture.md) — 浏览器引擎状态机、网络策略与线程模型
 - [docs/architecture.md](docs/architecture.md) — 三仓库组合方式、端到端管线、外壳实现
 - [docs/security.md](docs/security.md) — 信任边界、威胁与缓解、测试索引、已知限制
 
