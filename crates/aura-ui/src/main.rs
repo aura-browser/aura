@@ -1,6 +1,7 @@
 //! Aura — a calm, Arc-inspired browser for the typed AuraUI web.
 //! Runs TypeLua (type-erased to Lua 5.4 in-process) inside a sandboxed VM.
 
+mod ambient;
 mod app;
 
 use app::AuraApp;

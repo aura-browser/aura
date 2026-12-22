@@ -210,6 +210,7 @@ dependencies = [
  "aura-browser",
  "aura-logic",
  "aura-net",
+ "chrono",
  "eframe",
  "egui",
  "serde",

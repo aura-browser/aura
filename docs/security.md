@@ -70,9 +70,10 @@ IPv4 被归类为私有/本地/保留的网段：`0.0.0.0/8`、`10/8`、`100.64/
 
 ## 4. 浏览器状态与动作
 
+- **氛围与时间**：环境效果只使用设备本地时钟与白名单内的 `ambient`（bool）与 `weather`（`auto`/`clear`/`rain`/`snow`/`cloudy`/`mist`）设置；不发起任何网络请求，不请求地理位置权限，粒子状态为纯确定性函数（无外部输入）。
 - **动作队列**：每个动作携带来源标签与来源 generation。`Navigate`/`Open`/`Back` 在来源页存在时处理；`SetTitle`/存储/fetch 要求 generation 与当前一致（页面已经跳走或重载后，旧动作自动失效）；`Toast`/`Internal` 还要求来源页是内置页。队列上限 1024，`settle` 有轮次上限，避免脚本制造无限动作/渲染循环（画面错误/超时仍会被捕获）。
 - **标签页标题**：清理控制字符、折叠空白、截断 200 字符；URL 进入历史/书签/存储前校验协议与长度；站点存储按 origin 隔离。
-- **会话恢复输入**：`state.json` 的解析结果通过 `restore_state` 清洗：只接受 `http/https` 或已知 `aura://` URL；丢弃非法/重复 ID；修复 Space/标签关系；过滤 `file:`/`javascript:` 历史与书签；丢弃非法 origin 的存储；限制所有数量与字节；主题与界面风格/地域/天气白名单。`malicious_state_file_is_sanitized` 与 `corrupt_state_file_is_ignored_safely` 测试覆盖。
+- **会话恢复输入**：`state.json` 的解析结果通过 `restore_state` 清洗：只接受 `http/https` 或已知 `aura://` URL；丢弃非法/重复 ID；修复 Space/标签关系；过滤 `file:`/`javascript:` 历史与书签；丢弃非法 origin 的存储；限制所有数量与字节；主题、界面风格、地域、氛围开关与天气白名单；未知天气回退 `auto`、氛围默认开启。`malicious_state_file_is_sanitized`、`design_style_and_region_persist_and_rerender_internal_pages` 与 `ambient_weather_settings_default_on_and_persist` 测试覆盖。
 - **状态文件 I/O**：大小上限 32 MiB；写入先写同目录临时文件并 `sync_all`，再 `rename` 原子替换；Unix 权限 0700/0600；路径固定为 `<data-dir>/state.json`（`--data-dir` 由本机用户提供）。
 
 ## 5. 构建与依赖
@@ -103,7 +104,7 @@ cargo test --workspace
 - 属性/树校验：`rejects_unknown_widget_and_bad_props`、`rejects_out_of_range_and_wrong_types`、`fetch_validates_arguments`。
 - 隔离与配额：`internal_api_is_absent_on_remote_pages`、`storage_respects_quota_and_is_origin_scoped_in_engine`、`remote_pages_cannot_navigate_to_internal_pages`、`popups_need_a_user_gesture`。
 - 网络：`private_ip_classification_is_conservative`、`local_origin_uses_literal_names_not_dns`、`validates_urls_strictly`、`header_rules`、`cors_headers_are_filtered`、`api_fetch_blocks_public_pages_from_reaching_localhost`、`api_fetch_enforces_same_origin_and_cors`、`api_fetch_same_origin_sends_cookies_and_cross_origin_does_not`、`image_fetch_decodes_png_and_respects_limits`、`document_fetch_follows_redirects_and_sets_cookies`、`document_fetch_stops_redirect_loops_and_rejects_bad_schemes`、`document_fetch_caps_non_aui_peek_and_aui_body`、`document_rejects_credentials_in_url`、`network_error_paths_are_clean`、Cookie 单元测试 5 个。
-- 状态/持久化：`corrupt_state_file_is_ignored_safely`、`malicious_state_file_is_sanitized`、`session_persists_tabs_history_bookmarks_and_storage`。
+- 状态/持久化：`corrupt_state_file_is_ignored_safely`、`malicious_state_file_is_sanitized`、`session_persists_tabs_history_bookmarks_and_storage`、`design_style_and_region_persist_and_rerender_internal_pages`、`ambient_weather_settings_default_on_and_persist`。
 
 ## 7. 已知限制与未来工作
 

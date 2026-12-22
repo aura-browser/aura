@@ -12,6 +12,7 @@ path = "src/main.rs"
 eframe = { workspace = true }
 egui = { workspace = true }
 url = { workspace = true }
+chrono = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 aura-browser = { workspace = true }

@@ -2,6 +2,7 @@
 //! sidebar, spaces, tab list, floating address pill, command palette-free
 //! keyboard flow, error/loading screens, suggestions and toasts.
 
+use crate::ambient::Ambient;
 use aura_aui::theme::{RegionStyle, UiStyle};
 use aura_aui::CallbackArg;
 use aura_aui_render::fonts::{
@@ -797,7 +798,7 @@ fn paint_brand_orb(p: &egui::Painter, center: Pos2, r: f32, theme: &ChromeTheme)
     }
 }
 
-fn paint_canvas_backdrop(p: &egui::Painter, full: Rect, theme: &ChromeTheme) {
+fn paint_canvas_backdrop(p: &egui::Painter, full: Rect, theme: &ChromeTheme, ambient: &Ambient) {
     let dark = theme.dark;
     p.rect_filled(full, 0.0, theme.canvas);
     match theme.style {
@@ -878,6 +879,7 @@ fn paint_canvas_backdrop(p: &egui::Painter, full: Rect, theme: &ChromeTheme) {
             );
         }
     }
+    ambient.paint_canvas(p, full, theme);
 }
 
 fn paint_soft_blob(
@@ -948,6 +950,7 @@ impl AuiHost for PageHost<'_> {
 pub struct AuraApp {
     browser: Browser,
     theme: ChromeTheme,
+    ambient: Ambient,
     page_cache: Option<PageCache>,
     page_state: PageState,
     sidebar_scroll: f32,
@@ -983,9 +986,11 @@ impl AuraApp {
         let region = RegionStyle::parse(&browser.settings.region);
         let theme = ChromeTheme::new_styled(&browser.theme_tokens(), dark, style, region);
         apply_style(ctx, &theme);
+        let ambient = Ambient::new(browser.settings.ambient, &browser.settings.weather, 0.0);
         let mut app = AuraApp {
             browser,
             theme,
+            ambient,
             page_cache: None,
             page_state: PageState::default(),
             sidebar_scroll: 0.0,
@@ -1063,6 +1068,14 @@ impl AuraApp {
             .unwrap_or(false)
         {
             ctx.request_repaint_after(Duration::from_millis(33));
+            soon = true;
+        }
+        if let Some(delay) = self.ambient.repaint_after() {
+            ctx.request_repaint_after(delay);
+            soon = true;
+        }
+        if let Some(delay) = self.browser.save_due_in() {
+            ctx.request_repaint_after(delay);
             soon = true;
         }
         let _ = soon;
@@ -1380,6 +1393,7 @@ impl AuraApp {
             let wp = p.with_clip_rect(rect);
             paint_watermark(&wp, rect, &theme, 0.55);
         }
+        self.ambient.paint_sidebar(&p, rect, &theme);
         if collapsed {
             self.draw_rail(ui, rect);
         } else {
@@ -2737,6 +2751,7 @@ impl AuraApp {
                     // page content.
                     mask_rounded_corners_solid(&p, card, card_r, self.theme.canvas);
                     paint_page_border(&p, card, card_r, &self.theme);
+                    self.ambient.paint_card_edge(&p, card, card_r, &self.theme);
                 } else {
                     self.draw_loading_card(ui, ctx, card, tab_id);
                 }
@@ -3645,6 +3660,12 @@ fn apply_style(ctx: &Context, theme: &ChromeTheme) {
 impl eframe::App for AuraApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         self.browser.poll();
+        let anim_time = ctx.input(|i| i.time);
+        self.ambient = Ambient::new(
+            self.browser.settings.ambient,
+            &self.browser.settings.weather,
+            anim_time,
+        );
         let dark = self.browser.settings.theme == "dark";
         let style = UiStyle::parse(&self.browser.settings.ui_style);
         let region = RegionStyle::parse(&self.browser.settings.region);
@@ -3665,7 +3686,7 @@ impl eframe::App for AuraApp {
                 let full = ui.max_rect();
                 self.last_full_rect = full;
                 let bg = ui.painter().clone();
-                paint_canvas_backdrop(&bg, full, &self.theme);
+                paint_canvas_backdrop(&bg, full, &self.theme, &self.ambient);
                 self.draw_sidebar(ui, full);
                 let sidebar_w = if self.browser.settings.sidebar_collapsed {
                     RAIL_W

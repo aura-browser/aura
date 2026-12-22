@@ -98,7 +98,9 @@ Aura 由 **三个独立组件仓库** 与 **一个组合仓库（umbrella）** �
 - **错误/加载页面**：原生绘制在卡片内；错误类型着色、衬线标题、编译诊断代码块（最多 6 条），按情况显示 Try again / Go back / Start page。
 - **地址栏**：非编辑态隐藏 `http(s)://` 前缀但内置页显示完整 `aura://...`，安全图标区分 `aura://`/HTTPS/HTTP；点击/`Ctrl+L`/`Ctrl+K` 进入编辑并全选，输入时在下方 `Area` 显示书签/历史建议（最多 6 条）与搜索/打开行；点击建议可直接导航，Enter 提交，Esc 取消。
 - **Space 弹窗 / Toast**：`Area` 前景层；Space 行（颜色/名称/标签数/勾选）与 New space（最多 12 个 Space）；Toast 底部居中、淡入淡出、最多 3 条。
-- **重绘调度**：仅在忙碌、图片版本变化、toast、Spinner 或下一个定时器到期时 `request_repaint_after`，否则空闲不重绘。
+- **氛围引擎（`ambient.rs`）**：读取设备本地时钟与设置中的 `ambient` / `weather`，按 `Mood`（黎明/白天/黄昏/夜晚权重）和天气绘制：昼夜光色与日月轨迹、星空；雨（细密雨丝、凝结水珠、带拖尾与高光的滑落水滴，作用于画布、侧栏玻璃和 Liquid Glass 页面边缘）、雪（回旋飘雪与玻璃散景光斑）、云（缓慢漂移的柔和云层）、雾（低回雾带与露珠）。所有粒子由确定性哈希动画驱动、无状态且平滑循环；不联网、不读位置。环境关闭时跳过动画与重绘调度。
+- **重绘调度**：仅在忙碌、图片版本变化、toast、Spinner、下一个定时器到期或氛围动画需要下一帧（雨/雪 33ms、云/雾 55ms、晴夜 110ms、晴昼 240ms）时 `request_repaint_after`，否则空闲不重绘。
+- **半透明玻璃页面**：`LayoutTheme` 的 Glass 背景在渲染器中以半透明填充，使外壳画布上的天气/昼夜氛围能透过整个页面与卡片；侧栏/工具栏/弹窗与卡片使用玻璃高光边缘、圆角渐变、平滑径向光晕与柔和分层阴影。
 - **字体/图标**：捆绑 Plus Jakarta Sans 5 字重 + Instrument Serif + Liberation Serif（英国地域衬线，均 SIL OFL 1.1，`repos/aui/assets/fonts/`），系统 CJK 回退；41 个 24×24 手绘矢量图标（`repos/aui/crates/aura-aui-render/src/icons.rs`），无图标字体/网络资源。
 
 ## 6. 演示站点与示例
@@ -114,8 +116,8 @@ Aura 由 **三个独立组件仓库** 与 **一个组合仓库（umbrella）** �
 ```bash
 (cd repos/aui && cargo test)       # 26
 (cd repos/logic && cargo test)     # 34
-(cd repos/browser && cargo test)   # 46
-cargo test --workspace             # 2（demo 站点 4 页 + 3 个示例编译/加载/渲染）
+(cd repos/browser && cargo test)   # 47
+cargo test --workspace             # 5（3 个氛围/时钟单元测试 + demo 站点 4 页 + 3 个示例编译/加载/渲染）
 ```
 
 各组件的关键安全测试见 [docs/security.md](security.md)。UI 在外壳层通过 Xvfb + 软件 OpenGL + `xdotool` 实际驱动并截图（`docs/screenshots/`）。

@@ -25,6 +25,7 @@
 
 - [仓库组成](#仓库组成)
 - [亮点](#亮点)
+- [设计语言与氛围](#设计语言与氛围)
 - [快速开始](#快速开始)
 - [演示站点 The Garden](#演示站点-the-garden)
 - [AuraUI 语言](#auraui-语言)
@@ -50,7 +51,7 @@ Aura 被拆分为 **3 个独立组件仓库**（各自可独立构建与测试�
 | **logic** — TypeLua 逻辑引擎（`repos/logic/`） | `crates/aura-tlua`：TypeLua Go 编译器 FFI 桥与缓存；`crates/aura-logic`：TypeLua→Lua 编译、Lua 5.4 沙箱、预算护栏、`browser.*` API、Widget 校验、`HostAction` 队列 | 34 |
 | **browser** — 浏览器引擎与网络层（`repos/browser/`） | `crates/aura-browser`：Space/标签/历史/书签/存储、工作线程池、内置页面、原子持久化；`crates/aura-net`：HTTP(S)、DNS 固定、CORS、SSRF 防护、Cookie、图片解码 | 45 |
 | **TypeLua**（`repos/TypeLua/`） | 上游 TypeLua 编译器仓库 + 新增的 `cmd/aura-tlua-bridge`（Go c-archive 桥，已提交在其 `main` 分支） | 上游 |
-| **本组合仓库**（umbrella） | `crates/aura-ui`（Arc 风格桌面外壳，binary `aura`）、`crates/aura-demo`（演示站点服务器）、`site/`、`examples/`、文档与截图；`repos/*` 用 git submodule 固定各组件提交 | 2 |
+| **本组合仓库**（umbrella） | `crates/aura-ui`（Arc 风格桌面外壳，binary `aura`）、`crates/aura-demo`（演示站点服务器）、`site/`、`examples/`、文档与截图；`repos/*` 用 git submodule 固定各组件提交 | 5 |
 
 组件之间只通过窄接口交互：`aura-aui-render` 定义 [`AuiHost`](https://github.com/aura-browser/aui/blob/main/crates/aura-aui-render/src/host.rs) trait（宿主提供图片、回调、链接点击），`aura-logic` 产出经过校验的 `WidgetNode` 与 `HostAction` 队列，`aura-browser` 消费它们并由组合仓库的外壳渲染。各组件仓库的文档：
 
@@ -68,6 +69,10 @@ Aura 被拆分为 **3 个独立组件仓库**（各自可独立构建与测试�
   - **Liquid Glass**（Apple 液态玻璃）：悬浮半透明玻璃侧栏/工具栏/弹窗/卡片、平滑网格渐变与高光边缘、柔和光晕与深度阴影、玻璃质感的开关/按钮/输入框。
   - **地域审美**：**Classic**（鼠尾草与暖纸）、**新中式**（宣纸、朱砂印章「雅」、月洞窗、祥云、墨色远山、鎏金细线）、**和風**（和纸、藍染、樱花朝日「和」、青海波、圆相）、**British**（赛车绿、羊皮纸、黄铜、细格纹、双线框与王冠徽章）；同时切换调色板、标题字形、侧栏与页面装饰纹理以及品牌徽记。
   - 位于 Settings 的「Design language」与「Regional aesthetic」卡片，带实时预览与说明；
+- **艺术化的本地时间与天气氛围（默认开启，可关闭）**：
+  - 本地时钟驱动昼夜：清晨暖光、白天日光弧、黄昏琥珀、夜晚冷蓝月光与闪烁星辰；不联网、不读取位置。
+  - 天气氛围可选：**Auto / Clear / Rain / Snow / Cloudy / Mist**。雨天在外层玻璃上有细密雨丝、凝结水珠与带拖尾/高光的水滴沿玻璃缓缓下滑；雪天有随风回旋的飘雪与 Liquid Glass 下的散景光斑；多云有缓慢漂移的云层；薄雾有低回流动的雾带与露珠；Clear 展示日月轨迹与星空。
+  - 效果在画布、半透明侧栏与（Liquid Glass 模式下）页面玻璃背景上分层呈现；所有粒子为确定性、无状态、平滑循环动画，低透明度保证可读性。Settings 提供开关、天气选择、本地时钟徽标与说明，偏好写入 `state.json`。
 
 - **多 Space / 多标签页**：每个 Space 维护自己的标签页列表与自己的激活标签；支持新增 Space、切换、关闭标签、后台标签延迟加载（会话恢复时按需加载）。
 - **全新声明式界面语言 AuraUI（`.aui`）**：
@@ -95,7 +100,21 @@ Aura 被拆分为 **3 个独立组件仓库**（各自可独立构建与测试�
   - 内置搜索页在运行时并行请求 Wikipedia 与 DuckDuckGo API，由 TypeLua 解析 JSON 并渲染为原生 AuraUI 结果页 —— 无需 HTML。
 - **会话与数据持久化**：Space、标签页、历史、书签、站点存储、设置原子写入（0600 权限、防损坏/防注入清洗）；`--private` 模式完全不落盘。
 - **演示站点 The Garden**：内置 `aura-demo` 服务器，提供首页、Field Notes（笔记 + `browser.storage` + 持久化）、Plant Explorer（`browser.fetch("/api/plants.json")` + 搜索/过滤）、自定义 404 页面与 JSON API；插画由 `scripts/make_site_art.py` 程序化生成。
-- **测试与文档**：共 108 个单元/集成测试（组件仓库 106 + 本仓库 2）覆盖语言编译、沙箱绕过、安全策略、引擎生命周期、持久化与设计系统；各组件仓库及本仓库均提供相应文档。
+- **测试与文档**：共 112 个单元/集成测试（组件仓库 107 + 本仓库 5）覆盖语言编译、沙箱绕过、安全策略、引擎生命周期、持久化、设计系统与氛围动画调度；各组件仓库及本仓库均提供相应文档。
+
+---
+
+## 设计语言与氛围
+
+在 Settings 中可自由组合 **Light / Dark × Material 3 / Liquid Glass × Classic / 新中式 / 和風 / British**，并开启或关闭 **本地时间与天气氛围**（默认开启）：本地时钟驱动晨昏与月夜星空；雨天雨滴在玻璃上凝结、拖尾下滑，雪天回旋飘雪，多云与薄雾缓慢流动。氛围只读取设备时钟，不联网、不读取位置。
+
+| Liquid Glass · 雨（亮色） | Liquid Glass · 雨（暗色） |
+| --- | --- |
+| ![Liquid Glass rain](docs/screenshots/ambient-rain-glass.png) | ![Liquid Glass rain dark](docs/screenshots/ambient-rain-glass-dark.png) |
+| Liquid Glass · 月夜星空 | 新中式 · Material |
+| ![Liquid Glass night](docs/screenshots/ambient-night-glass.png) | ![Chinese Material](docs/screenshots/design-chinese-material.png) |
+| 和風 · Liquid Glass | Settings · Ambient time & weather |
+| ![Japanese Liquid Glass](docs/screenshots/design-japanese-glass.png) | ![Settings ambient](docs/screenshots/settings-ambient.png) |
 
 ---
 
@@ -314,6 +333,7 @@ line 9:9  type '42' is not assignable to type 'string'  [TL3010]
 
 - 左侧栏：地域品牌徽记（Classic 叶形光球 / 新中式「雅」印章 / 和風「和」印章 / British 王冠徽章）、Space 切换卡片与弹窗、当前 Space 的标签页列表（支持滚动、加载中旋转指示、关闭按钮）、New Tab、底部 History / Bookmarks / Settings 入口；外观随 Material / Liquid Glass 与地域审美变化。
 - 外观设置：Settings 中可切换 Light/Dark、Design language（Material / Liquid Glass）、Regional aesthetic（Classic / 新中式 / 和風 / British），持久化到 `state.json` 并即时重渲染所有页面与外壳。
+- 氛围设置：Settings 的「Ambient time & weather」卡片可开关本地时间/天气氛围（默认开启）并选择 Auto / Clear / Rain / Snow / Cloudy / Mist 天气心情；本地时钟只取设备时间，不发起网络请求也不读取位置。
 - 折叠后变为 64px 的图标轨道：Space 圆点、标签页徽标、新建 Space / 新建标签、底部入口与展开按钮。
 - 顶部工具栏：后退 / 前进 / 刷新（加载时显示旋转环）组成胶囊、地址栏（HTTPS 锁 / HTTP 提示 / `aura://` 星标、输入时高亮焦点环与历史/书签建议）、书签星标。
 - 地址栏行为：像 Arc 一样去掉 `https://` 显示；输入支持裸域名（`example.com`）、本地地址（`127.0.0.1:8787`、`localhost:8787` 自动 `http://`）、显式 `http(s)://`、`aura://...`，其余视为搜索（`aura://search?q=...`）；`file:`、`javascript:` 等协议会被明确拒绝。
@@ -405,12 +425,12 @@ Aura 由三个组件仓库 + 组合外壳构成（详见 [docs/architecture.md](
 每个仓库都可以独立测试；组合仓库另验证演示站点与示例页面：
 
 ```bash
-# 组件仓库（各自是独立的 Cargo workspace，共 106 个测试）
+# 组件仓库（各自是独立的 Cargo workspace，共 107 个测试）
 (cd repos/aui && cargo test)      # 26：解析器、代码生成、组件 schema、约束布局、主题/地域调色板
 (cd repos/logic && cargo test)    # 34：TypeLua 类型擦除/诊断、沙箱与预算绕过、运行时/引擎契约
-(cd repos/browser && cargo test)  # 46：URL/Cookie/CORS/私有网段、本地 HTTP、页面/浏览器引擎/设置持久化
+(cd repos/browser && cargo test)  # 47：URL/Cookie/CORS/私有网段、本地 HTTP、页面/浏览器引擎/设置持久化
 
-# 组合仓库（2 个测试：演示站点 + 全部示例编译/加载/渲染）
+# 组合仓库（5 个测试：3 个氛围/时钟单元测试 + 演示站点与示例的 2 个测试）
 cargo test --workspace
 ```
 
