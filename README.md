@@ -35,7 +35,7 @@
 - [亮点](#亮点)
 - [设计语言与氛围](#设计语言与氛围)
 - [发布版本（Windows x64 / macOS arm64）](#发布版本windows-x64--macos-arm64)
-- [项目官网](#项目官网)
+- [在线 Aura 示例站点](#在线-aura-示例站点)
 - [快速开始](#快速开始)
 - [演示站点 The Garden](#演示站点-the-garden)
 - [AuraUI 语言](#auraui-语言)
@@ -165,14 +165,16 @@ Aura 被拆分为 **3 个独立组件仓库**（各自可独立构建与测试�
 
 ---
 
-## 项目官网
+## 在线 Aura 示例站点
 
-静态项目展示页已部署在 **<http://47.96.73.32:18112/>**，源码位于 [`web/`](web/)：
+**<http://47.96.73.32:18112/>** 是一个可以在 **Aura** 中直接打开并正确渲染的原生示例网站 **The Garden**（不是 HTML 页面）：
 
-- **视觉**：沿用 Aura 的 Vintage 1999 档案馆语言（羊皮纸、墨绿、朱砂、黄铜、Cormorant Garamond / Cinzel / Plus Jakarta Sans），响应式布局，无外部字体、CDN、统计或追踪请求。
-- **可交互内容**：三种设计语言实时预览、Focus 番茄钟网页预览、图版分类筛选与键盘可操作灯箱、SHA-256 一键复制（HTTP 下自动回退到 `execCommand('copy')`）。
-- **下载镜像**：Windows x64 ZIP、macOS arm64 DMG/ZIP 与规范化后的校验文件位于 `web/downloads/`（构建产物不纳入 Git），页面上同时保留 GitHub Release 原始链接。
-- **生成与部署**：`python3 scripts/build_web_assets.py` 从仓库截图、捆绑字体与图标生成 WebP / WOFF2 / favicon / `og.png`（需要 Python Pillow 与 fontTools）；站点文件同步到服务器 `/opt/aura/public`，由 Nginx 监听 `18112`（`/etc/nginx/sites-available/aura`），启用 gzip、静态缓存策略、CSP（`default-src 'self'`）、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy` 与自定义 Vintage 404 页面。
+- 所有页面都由 `application/aui; charset=utf-8` 文档提供：`/` 首页、`/notes` Field Notes、`/explore` Plant Explorer；同源 JSON API 为 `/api/plants.json`、`/api/echo`（POST）、`/api/health`；未知路径返回 HTTP 404 状态与 AuraUI `404.aui` 页面。
+- 在 Aura 中运行 `aura http://47.96.73.32:18112/` 即可访问：`/explore` 在运行时通过 `browser.fetch("/api/plants.json")` 拉取并解码目录、加载植物插画；`/notes` 使用 TypeLua 状态与 `browser.storage` 新增、勾选、删除笔记；页面导航通过 `browser.navigate` 完成。
+- Aura 不解析 HTML/CSS/JS，因此**普通浏览器无法将这个站点渲染成网页**（只会收到 AuraUI 源文档或下载文件），这正是 Aura 原生网站的预期行为。
+- 部署架构：x86_64 的 `aura-demo` 二进制位于 `/opt/aura-garden/bin/`，站点文件位于 `/opt/aura-garden/site/`；systemd 单元 [`deploy/aura-demo.service`](deploy/aura-demo.service) 以 `DynamicUser`、只读系统文件、空能力集、`MemoryDenyWriteExecute`、`MemoryMax=128M`、`TasksMax=64` 等限制运行在 `127.0.0.1:8788`；Nginx 配置 [`deploy/nginx-aura-garden.conf`](deploy/nginx-aura-garden.conf) 与 [`deploy/nginx-aura-garden-limits.conf`](deploy/nginx-aura-garden-limits.conf) 在 `18112` 反向代理，关闭 gzip、限制请求体 128 KiB，并按客户端 IP 限流（15 r/s、burst 45、最多 30 连接），附带 CSP、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy` 与 `Permissions-Policy`。
+- 已用实际 `aura` 桌面客户端（Xvfb + 软件 OpenGL，`--private`）验证：首页加载；`/explore` 的异步 fetch 与 6 张植物插画；`/notes` 的笔记输入与保存；未知路径的 Vintage 404 页面及返回首页。
+- 端口 `18112` 目前通过 HTTP 提供（裸 IP，暂未配置域名与 TLS 证书）。
 
 ---
 
@@ -233,6 +235,7 @@ DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 cargo run --release -p aura-ui -- --private
 cargo run --release -p aura-demo            # 可加 --port 9000 / --dir site
 ```
 
+- **在线示例：<http://47.96.73.32:18112/>**（Aura 客户端可正确访问，部署见上节）。
 - `http://127.0.0.1:8787/` — 首页：品牌导航、Hero、三张特性卡片、四幅程序化生成的插画、引文与页脚。
 - `/notes` — **Field Notes**：TypeLua 局部状态 + `browser.storage` 持久化 + JSON 序列化；支持新增、完成、删除、过滤、清除已完成；刷新页面后笔记仍在。
 - `/explore` — **Plant Explorer**：`browser.fetch("/api/plants.json")` → `json.decode` → 搜索与光照过滤；卡片以 `Wrap` 自适应换行。
@@ -242,7 +245,7 @@ cargo run --release -p aura-demo            # 可加 --port 9000 / --dir site
 
 演示站点本身是普通 AuraUI 文档，不包含外壳特权；在默认 Vintage 1999 下自动继承羊皮纸卡片、墨绿代码/插画框、Cinzel 标签与档案装饰（见上方 Field Notes / Plant Explorer 截图）。
 
-服务器只监听 `127.0.0.1`，严格限制路径穿越/空字节/符号链接逃逸、请求头与请求体大小，适合本地演示；不应作为公网生产服务器使用。
+`aura-demo` 默认只监听 `127.0.0.1`，严格限制路径穿越/空字节/符号链接逃逸、请求头与请求体大小；对外暴露时应放在 Nginx 等反向代理之后（公网示例即为 `127.0.0.1:8788` + Nginx `18112`），由代理负责限流、请求大小上限与 TLS，不要把演示服务器直接绑定到公网地址。
 
 ---
 

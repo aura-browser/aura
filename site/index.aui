@@ -105,11 +105,11 @@ Page(title: "The Garden — a quiet AuraUI site", maxWidth: 1020, padding: 34, g
 
   Card(width: fill, padding: 28, radius: 20, gap: 8, gradient: @({ theme.accentSoft, theme.surface }), border: "#00000000", shadow: "none") {
     Text("“To garden is to practise a long patience.”", family: serif, italic: true, size: 31, color: @(theme.text))
-    Text("— planted with TypeLua and AuraUI, somewhere on localhost", size: 12.5, color: @(theme.muted))
+    Text("— planted with TypeLua and AuraUI on the public web", size: 12.5, color: @(theme.muted))
   }
 
   Row(width: fill, align: center, justify: spaceBetween) {
-    Text("The Garden · served as application/aui · view source by reading the .aui files in site/", size: 12, color: @(theme.muted))
+    Text("The Garden · served as application/aui · a living AuraUI example site", size: 12, color: @(theme.muted))
     Row(gap: 6, align: center) {
       Badge(text: "Rust", background: @(theme.surface2), color: @(theme.muted), size: 10)
       Badge(text: "TypeLua", background: @(theme.surface2), color: @(theme.muted), size: 10)
