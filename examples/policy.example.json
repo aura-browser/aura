@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "blocked_hosts": ["*.tracker.example", "bad.example"],
+  "allowed_hosts": [],
+  "https_only": true,
+  "disable_private_mode": false,
+  "force_theme": null,
+  "force_ui_style": null,
+  "force_region": "japanese",
+  "force_ambient": true,
+  "force_weather": "auto",
+  "homepage": "aura://newtab"
+}

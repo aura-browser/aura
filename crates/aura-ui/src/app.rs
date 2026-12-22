@@ -955,6 +955,12 @@ pub struct AuraApp {
     /// switch: egui settles its font/theme state at the frame boundary, and
     /// galleys laid out in the switch frame would keep stale glyph atlases.
     suppress_page_build: bool,
+    // quick switcher (Ctrl+P)
+    switcher_open: bool,
+    switcher_query: String,
+    switcher_selected: usize,
+    switcher_focus_request: bool,
+    switcher_last_query: String,
 }
 
 impl AuraApp {
@@ -990,6 +996,11 @@ impl AuraApp {
             last_full_rect: Rect::NOTHING,
             last_window_title: String::new(),
             suppress_page_build: false,
+            switcher_open: false,
+            switcher_query: String::new(),
+            switcher_selected: 0,
+            switcher_focus_request: false,
+            switcher_last_query: String::new(),
         };
         app.sync_address_state(ctx);
         app
@@ -1186,6 +1197,24 @@ impl AuraApp {
             ctx.input(|i| (i.modifiers.command, i.modifiers.alt, i.modifiers.shift));
         let pressed = |key: Key| ctx.input(|i| i.key_pressed(key));
         let cmdk = |key: Key| cmd && !alt && pressed(key);
+        if self.switcher_open {
+            if pressed(Key::Escape) || (cmd && !alt && !shift && pressed(Key::P)) {
+                self.close_switcher(ctx);
+            }
+            return;
+        }
+        if cmd && !alt && !shift && pressed(Key::P) {
+            self.open_switcher(ctx);
+            return;
+        }
+        if cmd && shift && !alt && pressed(Key::T) {
+            self.cancel_address_edit(ctx);
+            ctx.memory_mut(|m| m.stop_text_input());
+            if self.browser.reopen_closed_tab().is_some() {
+                self.page_cache = None;
+            }
+            return;
+        }
         if cmdk(Key::L) || cmdk(Key::K) {
             self.begin_address_edit();
             // If already editing, just select everything again.
@@ -1194,7 +1223,7 @@ impl AuraApp {
                 self.addr_focus_request = true;
             }
         }
-        if cmdk(Key::T) {
+        if cmd && !shift && !alt && pressed(Key::T) {
             self.cancel_address_edit(ctx);
             ctx.memory_mut(|m| m.stop_text_input());
             self.browser.new_tab();
@@ -2463,9 +2492,28 @@ impl AuraApp {
             tab.url.clone()
         };
         let parsed = Url::parse(&url_raw).ok();
+        let punycode_host = parsed
+            .as_ref()
+            .and_then(|u| u.host_str())
+            .map(|h| {
+                h.to_ascii_lowercase()
+                    .split('.')
+                    .any(|label| label.starts_with("xn--"))
+            })
+            .unwrap_or(false);
         let (sec_icon, sec_color, sec_tip) = match parsed.as_ref().map(|u| u.scheme()) {
             Some("aura") => ("sparkles", theme.accent, "Aura built-in page"),
+            Some("https") if punycode_host => (
+                "alert",
+                theme.warm,
+                "Internationalized domain name (Punycode) — check the spelling before entering details.",
+            ),
             Some("https") => ("lock", theme.accent, "Connection is secure (HTTPS)"),
+            Some("http") if punycode_host => (
+                "alert",
+                theme.warm,
+                "Plain HTTP and an internationalized domain name — avoid entering private details.",
+            ),
             Some("http") => ("info", theme.warm, "Not secure — this page uses plain HTTP"),
             _ => ("search", theme.muted, "Search or enter an address"),
         };
@@ -3334,6 +3382,394 @@ impl AuraApp {
         }
     }
 
+    fn open_switcher(&mut self, ctx: &Context) {
+        self.cancel_address_edit(ctx);
+        self.space_popup_open = false;
+        self.switcher_open = true;
+        self.switcher_query.clear();
+        self.switcher_last_query.clear();
+        self.switcher_selected = 0;
+        self.switcher_focus_request = true;
+        ctx.memory_mut(|m| m.stop_text_input());
+    }
+
+    fn close_switcher(&mut self, ctx: &Context) {
+        if !self.switcher_open {
+            return;
+        }
+        self.switcher_open = false;
+        self.switcher_query.clear();
+        self.switcher_last_query.clear();
+        self.switcher_selected = 0;
+        self.switcher_focus_request = false;
+        ctx.memory_mut(|m| m.stop_text_input());
+    }
+
+    fn execute_switcher_action(&mut self, ctx: &Context, action: SwitcherAction) {
+        self.close_switcher(ctx);
+        match action {
+            SwitcherAction::ActivateTab(id) => {
+                self.cancel_address_edit(ctx);
+                ctx.memory_mut(|m| m.stop_text_input());
+                if self.browser.tab(id).is_some() {
+                    self.browser.activate_tab(id);
+                    self.space_popup_open = false;
+                    self.page_cache = None;
+                }
+            }
+            SwitcherAction::SwitchSpace(id) => {
+                self.cancel_address_edit(ctx);
+                ctx.memory_mut(|m| m.stop_text_input());
+                if self.browser.spaces.iter().any(|s| s.id == id) {
+                    self.browser.switch_space(id);
+                    self.space_popup_open = false;
+                    self.page_cache = None;
+                }
+            }
+            SwitcherAction::OpenInternal(url) => {
+                self.open_internal(ctx, url);
+            }
+            SwitcherAction::NewTab => {
+                self.cancel_address_edit(ctx);
+                ctx.memory_mut(|m| m.stop_text_input());
+                self.browser.new_tab();
+                self.space_popup_open = false;
+                self.page_cache = None;
+            }
+        }
+    }
+
+    fn switcher_items(&self) -> Vec<SwitcherItem> {
+        let tokens: Vec<String> = self
+            .switcher_query
+            .trim()
+            .to_lowercase()
+            .split_whitespace()
+            .map(str::to_string)
+            .collect();
+        let matches = |haystack: &str| {
+            let h = haystack.to_lowercase();
+            tokens.iter().all(|t| h.contains(t))
+        };
+        let active_space = self.browser.active_space;
+        let mut items: Vec<SwitcherItem> = Vec::new();
+        for space in &self.browser.spaces {
+            for tab in self.browser.tabs_in_space(space.id) {
+                let title = if tab.title.trim().is_empty() {
+                    "Untitled".to_string()
+                } else {
+                    tab.title.clone()
+                };
+                let subtitle = format!("{} · {}", display_url(&tab.url), space.name);
+                if matches(&format!("{title} {subtitle}")) {
+                    items.push(SwitcherItem {
+                        icon: "globe",
+                        title,
+                        subtitle,
+                        kind: if space.id == active_space {
+                            "Tab"
+                        } else {
+                            "Space tab"
+                        },
+                        action: SwitcherAction::ActivateTab(tab.id),
+                    });
+                }
+            }
+        }
+        for space in &self.browser.spaces {
+            let subtitle = format!(
+                "Space · {} tab{}",
+                self.browser.tabs_in_space(space.id).len(),
+                if self.browser.tabs_in_space(space.id).len() == 1 {
+                    ""
+                } else {
+                    "s"
+                }
+            );
+            if matches(&format!("{} {subtitle}", space.name)) {
+                items.push(SwitcherItem {
+                    icon: "layers",
+                    title: space.name.clone(),
+                    subtitle,
+                    kind: "Space",
+                    action: SwitcherAction::SwitchSpace(space.id),
+                });
+            }
+        }
+        for (title, url, icon) in [
+            ("New Tab", "aura://newtab", "plus"),
+            ("History", "aura://history", "clock"),
+            ("Bookmarks", "aura://bookmarks", "bookmark"),
+            ("Settings", "aura://settings", "settings"),
+            ("AuraUI Guide", "aura://guide", "book"),
+            ("Search", "aura://search", "search"),
+        ] {
+            if matches(&format!("{title} {url}")) {
+                items.push(SwitcherItem {
+                    icon,
+                    title: title.to_string(),
+                    subtitle: url.to_string(),
+                    kind: "Page",
+                    action: SwitcherAction::OpenInternal(url),
+                });
+            }
+        }
+        if matches("new tab") {
+            items.push(SwitcherItem {
+                icon: "plus",
+                title: "New tab".into(),
+                subtitle: "Open a fresh tab in this space".into(),
+                kind: "Action",
+                action: SwitcherAction::NewTab,
+            });
+        }
+        items.truncate(9);
+        items
+    }
+
+    fn draw_quick_switcher(&mut self, ctx: &Context) {
+        if !self.switcher_open {
+            return;
+        }
+        let theme = self.theme.clone();
+        let glass = theme.is_glass();
+        let width = 580.0_f32
+            .min((ctx.screen_rect().width() - 32.0).max(320.0))
+            .max(320.0);
+        let x = ctx.screen_rect().center().x - width * 0.5;
+        let y = ctx.screen_rect().top() + 84.0;
+        let items = self.switcher_items();
+        let row_h = 44.0;
+        let pad = 10.0;
+        let input_h = 46.0;
+        let list_h = if items.is_empty() {
+            34.0
+        } else {
+            items.len() as f32 * row_h
+        };
+        let total_h = pad * 2.0 + input_h + 8.0 + list_h;
+        let input_id = Id::new("quick-switcher-input");
+
+        if ctx.input(|i| i.key_pressed(Key::Escape)) {
+            self.close_switcher(ctx);
+            return;
+        }
+        let mut chosen: Option<SwitcherAction> = None;
+        if !items.is_empty() {
+            let mut selected = self.switcher_selected.min(items.len() - 1);
+            if ctx.input(|i| i.key_pressed(Key::ArrowDown)) {
+                selected = (selected + 1) % items.len();
+            }
+            if ctx.input(|i| i.key_pressed(Key::ArrowUp)) {
+                selected = (selected + items.len() - 1) % items.len();
+            }
+            self.switcher_selected = selected;
+            if ctx.input(|i| i.key_pressed(Key::Enter)) {
+                chosen = Some(items[selected].action.clone());
+            }
+        } else {
+            self.switcher_selected = 0;
+        }
+
+        let area = egui::Area::new(Id::new("quick-switcher-area"))
+            .order(Order::Foreground)
+            .fixed_pos(Pos2::new(x.max(8.0), y))
+            .show(ctx, |ui| {
+                let (rect, _) = ui.allocate_exact_size(Vec2::new(width, total_h), Sense::hover());
+                let p = ui.painter().clone();
+                let panel_r = if glass { 22.0 } else { 16.0 };
+                let fill = if glass {
+                    with_alpha(
+                        mix(theme.surface, theme.accent_soft, 0.28),
+                        if theme.dark { 236 } else { 232 },
+                    )
+                } else {
+                    theme.surface
+                };
+                let border = if glass {
+                    with_alpha(theme.highlight, 175)
+                } else {
+                    with_alpha(theme.border, 220)
+                };
+                paint_panel(&p, rect, panel_r, fill, border, 1.4, &theme);
+                let input_rect = Rect::from_min_size(
+                    Pos2::new(rect.left() + pad, rect.top() + pad),
+                    Vec2::new(width - 2.0 * pad, input_h),
+                );
+                paint_icon(
+                    &p,
+                    Rect::from_center_size(
+                        Pos2::new(input_rect.left() + 20.0, input_rect.center().y),
+                        Vec2::splat(18.0),
+                    ),
+                    "search",
+                    with_alpha(theme.muted, 210),
+                );
+                let text_rect = Rect::from_min_max(
+                    Pos2::new(input_rect.left() + 40.0, input_rect.top()),
+                    Pos2::new(input_rect.right() - 12.0, input_rect.bottom()),
+                );
+                let old_clip = ui.clip_rect();
+                ui.set_clip_rect(old_clip.intersect(input_rect));
+                let resp = ui.put(
+                    text_rect,
+                    TextEdit::singleline(&mut self.switcher_query)
+                        .id(input_id)
+                        .frame(false)
+                        .font(FontId::new(15.0, sans(500)))
+                        .text_color(theme.text)
+                        .hint_text(
+                            RichText::new("Search tabs, spaces and pages…")
+                                .font(FontId::new(15.0, sans(500)))
+                                .color(with_alpha(theme.muted, 180)),
+                        )
+                        .margin(Margin::symmetric(0, 8))
+                        .desired_width(text_rect.width()),
+                );
+                ui.set_clip_rect(old_clip);
+                if self.switcher_focus_request {
+                    resp.request_focus();
+                    self.switcher_focus_request = false;
+                }
+                if self.switcher_query != self.switcher_last_query {
+                    self.switcher_last_query = self.switcher_query.clone();
+                    self.switcher_selected = 0;
+                }
+                let divider_y = input_rect.bottom() + 4.0;
+                p.line_segment(
+                    [
+                        Pos2::new(rect.left() + pad, divider_y),
+                        Pos2::new(rect.right() - pad, divider_y),
+                    ],
+                    Stroke::new(1.0_f32, with_alpha(theme.border, 140)),
+                );
+                if items.is_empty() {
+                    let g = make_galley(
+                        ui.ctx(),
+                        "No matching tabs, spaces or pages.",
+                        13.0,
+                        sans(500),
+                        with_alpha(theme.muted, 220),
+                        width - 2.0 * pad,
+                        1,
+                        Align::LEFT,
+                        0.0,
+                        None,
+                    );
+                    p.galley(
+                        Pos2::new(rect.left() + pad + 6.0, divider_y + 10.0),
+                        g,
+                        theme.muted,
+                    );
+                } else {
+                    for (i, item) in items.iter().enumerate() {
+                        let row = Rect::from_min_size(
+                            Pos2::new(rect.left() + pad, divider_y + 4.0 + i as f32 * row_h),
+                            Vec2::new(width - 2.0 * pad, row_h - 2.0),
+                        );
+                        let id = Id::new(("switcher-row", i));
+                        let resp = ui.interact(row, id, Sense::click());
+                        let selected = i == self.switcher_selected;
+                        if selected || resp.hovered() {
+                            let rr = if glass { 12.0 } else { 10.0 };
+                            p.rect_filled(
+                                row,
+                                CornerRadius::same(rr as u8),
+                                if glass {
+                                    with_alpha(Color32::WHITE, if theme.dark { 28 } else { 90 })
+                                } else {
+                                    mix(theme.surface2, theme.accent_soft, 0.35)
+                                },
+                            );
+                        }
+                        let icon_box = Rect::from_center_size(
+                            Pos2::new(row.left() + 23.0, row.center().y),
+                            Vec2::splat(26.0),
+                        );
+                        p.rect_filled(
+                            icon_box,
+                            CornerRadius::same(8),
+                            if selected {
+                                theme.accent_soft
+                            } else {
+                                theme.surface2
+                            },
+                        );
+                        paint_icon(
+                            &p,
+                            Rect::from_center_size(icon_box.center(), Vec2::splat(15.0)),
+                            item.icon,
+                            theme.accent,
+                        );
+                        let title_g = truncate_galley(
+                            ui.ctx(),
+                            &item.title,
+                            14.0,
+                            sans(600),
+                            theme.text,
+                            row.width() - 140.0,
+                        );
+                        p.galley(
+                            Pos2::new(row.left() + 48.0, row.center().y - 16.0),
+                            title_g,
+                            theme.text,
+                        );
+                        let sub_g = truncate_galley(
+                            ui.ctx(),
+                            &item.subtitle,
+                            11.8,
+                            sans(400),
+                            with_alpha(theme.muted, 225),
+                            row.width() - 140.0,
+                        );
+                        p.galley(
+                            Pos2::new(row.left() + 48.0, row.center().y + 3.0),
+                            sub_g,
+                            theme.muted,
+                        );
+                        let kind_g = make_galley(
+                            ui.ctx(),
+                            item.kind,
+                            10.0,
+                            sans(600),
+                            with_alpha(theme.muted, 190),
+                            90.0,
+                            1,
+                            Align::RIGHT,
+                            0.3,
+                            None,
+                        );
+                        p.galley(
+                            Pos2::new(
+                                row.right() - 10.0 - kind_g.size().x,
+                                row.center().y - kind_g.size().y * 0.5,
+                            ),
+                            kind_g,
+                            theme.muted,
+                        );
+                        if resp.hovered() {
+                            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+                        }
+                        if resp.clicked() {
+                            chosen = Some(item.action.clone());
+                        }
+                    }
+                }
+            });
+
+        if let Some(action) = chosen {
+            self.execute_switcher_action(ctx, action);
+            return;
+        }
+        if ctx.input(|i| i.pointer.any_click()) {
+            if let Some(pt) = ctx.input(|i| i.pointer.interact_pos()) {
+                if !area.response.rect.contains(pt) {
+                    self.close_switcher(ctx);
+                }
+            }
+        }
+    }
+
     fn draw_address_suggestions(&mut self, ctx: &Context) {
         if !self.addr_editing {
             self.addr_dropdown_rect = Rect::NOTHING;
@@ -3484,6 +3920,22 @@ struct Suggestion {
     kind: SuggKind,
 }
 
+#[derive(Clone)]
+enum SwitcherAction {
+    ActivateTab(u64),
+    SwitchSpace(u64),
+    OpenInternal(&'static str),
+    NewTab,
+}
+
+struct SwitcherItem {
+    icon: &'static str,
+    title: String,
+    subtitle: String,
+    kind: &'static str,
+    action: SwitcherAction,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 enum ErrorAction {
     Retry,
@@ -3532,6 +3984,11 @@ fn error_visual(kind: &PageErrorKind, theme: &ChromeTheme) -> (Color32, Color32,
         PageErrorKind::UnsupportedScheme(_) | PageErrorKind::Blocked => {
             (theme.sky, theme.accent_ink, "shield")
         }
+        PageErrorKind::Policy => (
+            with_alpha(theme.warm, 80),
+            mix(theme.warm, theme.text, 0.45),
+            "shield",
+        ),
         PageErrorKind::InvalidAddress | PageErrorKind::MissingPage => {
             (theme.accent_soft, theme.accent_ink, "compass")
         }
@@ -3674,6 +4131,7 @@ impl eframe::App for AuraApp {
         self.suppress_page_build = false;
         self.draw_space_popup(ctx);
         self.draw_address_suggestions(ctx);
+        self.draw_quick_switcher(ctx);
         self.update_window_title(ctx);
         self.request_repaints(ctx);
     }

@@ -89,6 +89,14 @@ Aura 由 **三个独立组件仓库** 与 **一个组合仓库（umbrella）** �
 
 细节见 [浏览器引擎架构](https://github.com/aura-browser/browser/blob/main/docs/architecture.md)。
 
+### 4.1 企业策略与网络守卫（`policy.rs` + `aura-net` guard）
+
+- 浏览器启动时按 `AURA_POLICY_FILE` → `<profile>/policy.json` → `/etc/aura/policy.json` 读取严格 JSON 策略（`deny_unknown_fields`、≤128 KiB、常规文件、拒绝符号链接、主机模式/枚举/主页校验）；桌面外壳对错误 fail-closed，`Browser::new_with_policy` 供嵌入方与测试显式传入。
+- 策略在 `begin_load`（导航）、`handle_fetch_action`（脚本 fetch）、`image_for`（图片）与设置 setter 中执行；强制外观/氛围/主页在恢复会话后覆盖并锁定。
+- worker 线程通过 `Arc<Policy>` 对 `Net::fetch_document_guarded` / `fetch_api_guarded` / `fetch_image_guarded` 传入 `UrlGuard`，在连接前检查初始 URL 与每一跳重定向；`PageContext::is_mixed_content` 在 HTTPS 页请求 HTTP 资源时直接拒绝。
+- 策略快照（`managed`、`policySummary`、`locks`）经 `InternalData` 传到内置 Settings 页，页面显示受管横幅并禁用锁定控件。
+- 其他企业/安全特性：地址栏 Punycode 警示；`Ctrl+P` 快速切换器；`Ctrl+Shift+T` 重新打开关闭标签（会话栈 ≤20）；历史逐条删除（`RemoveHistory` 内部动作）。
+
 ## 5. 桌面外壳（本仓库 `crates/aura-ui`）
 
 - **主题/样式**：`ChromeTheme::new_styled` / `LayoutTheme::new_styled` 由 `ThemeTokens::for_style(theme, UiStyle, RegionStyle)` 生成；默认是 `Material 3 × 和風（淡粉桜）`（`RegionStyle::default() == Japanese`，`UiStyle::default() == Material`）。`UiStyle` 支持 Material 3 与 Liquid Glass，`RegionStyle` 支持 和風 / Classic / 新中式 / British。外壳的 `paint_canvas_backdrop`、`paint_brand_orb`、`paint_panel` 与渲染器的 `motifs.rs`（`paint_glass_rim`、`paint_rounded_gradient`、`paint_soft_glow`、`paint_watermark`）共同实现材质、圆角、高光与地域纹样；`apply_style` 同步映射 egui `Visuals`。主题/设计语言/地域切换时引擎更新所有 VM 的 `theme` 并重渲染，外壳重建 `ChromeTheme` 并跳过一次页面布局重建，等字体/主题稳定后再构建缓存（避免 egui 字形图集失效）。
@@ -115,7 +123,7 @@ Aura 由 **三个独立组件仓库** 与 **一个组合仓库（umbrella）** �
 
 ```bash
 (cd repos/aui && cargo test)       # 26
-(cd repos/logic && cargo test)     # 34
+(cd repos/logic && cargo test)     # 35
 (cd repos/browser && cargo test)   # 47
 cargo test --workspace             # 5（3 个氛围/时钟单元测试 + demo 站点 4 页 + 3 个示例编译/加载/渲染）
 ```

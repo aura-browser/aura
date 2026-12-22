@@ -5,7 +5,7 @@ mod ambient;
 mod app;
 
 use app::AuraApp;
-use aura_browser::{default_data_dir, Browser};
+use aura_browser::{default_data_dir, Browser, Policy};
 use eframe::egui;
 use std::path::PathBuf;
 
@@ -154,12 +154,20 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let data_dir = if cli.private {
-        None
-    } else {
-        cli.data_dir.or_else(default_data_dir)
+    let profile_dir = cli.data_dir.or_else(default_data_dir);
+    let policy = match Policy::load_strict(profile_dir.as_deref()) {
+        Ok(policy) => policy,
+        Err(e) => {
+            eprintln!("aura: invalid enterprise policy: {e}");
+            std::process::exit(1);
+        }
     };
-    let browser = Browser::with_start(data_dir, cli.start);
+    if cli.private && policy.disable_private_mode {
+        eprintln!("aura: private browsing is disabled by organization policy");
+        std::process::exit(1);
+    }
+    let data_dir = if cli.private { None } else { profile_dir };
+    let browser = Browser::with_start_and_policy(data_dir, cli.start, policy);
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

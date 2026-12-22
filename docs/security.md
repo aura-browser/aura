@@ -14,6 +14,7 @@ Aura 的目标是：**在沙箱中运行来自网络的 AuraUI 文档与 TypeLua
 | 图片字节 | **不可信** | 只允许 4 种位图格式；解码器设置尺寸/像素/分配上限；SVG 不支持 |
 | TypeLua 编译器（`repos/TypeLua` + `repos/logic/vendor/tlua/libtlua.a`） | 受信任的构建产物 | 只做解析/检查/代码生成，不执行页面内容；Go 侧 recover 防止 panic 跨 C ABI；内存缓存有界 |
 | 浏览器配置目录 | 受保护的本机数据 | 目录 0700 / 文件 0600（Unix），原子写入；`--private` 不触碰磁盘 |
+| 企业策略文件（`AURA_POLICY_FILE` / profile / `/etc/aura/policy.json`） | 受信任的管理员配置（不可由页面写入） | 严格 JSON schema（拒绝未知字段/错误枚举/非法主机模式）、128 KiB 上限、拒绝符号链接与非普通文件；桌面外壳对非法策略 fail-closed；`Browser::new` 对嵌入方发出警告并回退默认策略 |
 
 **非目标**：Aura 不防御能读你本地进程内存的本机攻击者、不试图做进程级多租户隔离（页面脚本没有原生代码执行能力，因而不会被当作原生沙箱边界之外的东西）、不是匿名网络（Tor）客户端；它也**不会**试图让任意 HTML 网站可用 —— 不支持就是安全边界的一部分。
 
@@ -61,6 +62,9 @@ hook 返回 mlua `RuntimeError`，mlua 在 Lua 侧将其表示为 **userdata** �
 | URL 凭据泄漏 | 拒绝包含 `username`/`password` 的 URL（导航与 fetch 均如此） | `document_rejects_credentials_in_url` |
 | 恶意图片 | 只允许 PNG/JPEG/WebP/GIF；`image` 解码器限制宽高（8192）、总像素（1600 万）、分配上限（96 MiB）；响应 Content-Type 必须是 `image/*` | `image_fetch_decodes_png_and_respects_limits` |
 | MIME 混淆 / 内容嗅探 | 顶层文档必须 `application/aui`，否则不作为内容解析；永远不会把 HTML 当 AuraUI 解析；响应带 `X-Content-Type-Options: nosniff`（演示服务器） | `unsupported_content_is_never_interpreted`, `aui_mime_detection` |
+| 混合内容 / HTTPS 降级 | HTTPS 页面通过 `browser.fetch` 或图片请求 HTTP 资源（含重定向）时在连接前被 `is_mixed_content` 拒绝 | `mixed_content_is_blocked_for_https_pages` |
+| 企业策略绕过 / 重定向逃逸 | 策略在导航、fetch、图片、设置 setter 强制；`UrlGuard` 在初始请求与每一跳重定向发出前复查（文档/API/图片全部覆盖）；非本地明文 HTTP 可由 `https_only` 拦截 | `url_guard_blocks_before_network_and_on_redirects`、`enterprise_policy_*` |
+| IDN 欺骗 | 地址栏检测 `xn--` 标签显示警示图标与说明（HTTP + Punycode 叠加提示） | 地址栏渲染 |
 | TLS 校验 | rustls + webpki-roots（Mozilla 根），不提供跳过证书校验的选项 | — |
 | 通过页面伪造浏览器 UI/提示 | 页面只能绘制在内容卡片内部；toast 仅内置页可调用；内部页的 toast/动作由引擎写文案；没有全屏 API 或覆盖工具栏的能力 | 引擎动作来源校验 |
 
@@ -104,7 +108,8 @@ cargo test --workspace
 - 属性/树校验：`rejects_unknown_widget_and_bad_props`、`rejects_out_of_range_and_wrong_types`、`fetch_validates_arguments`。
 - 隔离与配额：`internal_api_is_absent_on_remote_pages`、`storage_respects_quota_and_is_origin_scoped_in_engine`、`remote_pages_cannot_navigate_to_internal_pages`、`popups_need_a_user_gesture`。
 - 网络：`private_ip_classification_is_conservative`、`local_origin_uses_literal_names_not_dns`、`validates_urls_strictly`、`header_rules`、`cors_headers_are_filtered`、`api_fetch_blocks_public_pages_from_reaching_localhost`、`api_fetch_enforces_same_origin_and_cors`、`api_fetch_same_origin_sends_cookies_and_cross_origin_does_not`、`image_fetch_decodes_png_and_respects_limits`、`document_fetch_follows_redirects_and_sets_cookies`、`document_fetch_stops_redirect_loops_and_rejects_bad_schemes`、`document_fetch_caps_non_aui_peek_and_aui_body`、`document_rejects_credentials_in_url`、`network_error_paths_are_clean`、Cookie 单元测试 5 个。
-- 状态/持久化：`corrupt_state_file_is_ignored_safely`、`malicious_state_file_is_sanitized`、`session_persists_tabs_history_bookmarks_and_storage`、`design_style_and_region_persist_and_rerender_internal_pages`、`ambient_weather_settings_default_on_and_persist`。
+- 状态/持久化：`corrupt_state_file_is_ignored_safely`、`malicious_state_file_is_sanitized`、`session_persists_tabs_history_bookmarks_and_storage`、`design_style_and_region_persist_and_rerender_internal_pages`、`ambient_weather_settings_default_on_and_persist`、`reopen_closed_tab_and_remove_history_entry`。
+- 企业策略与混合内容：`policy::tests::*`（默认值、主机模式、严格 schema/枚举、https_only、主页冲突、符号链接/超大文件）、`enterprise_policy_forces_settings_blocks_navigation_and_shows_managed_banner`、`enterprise_policy_allows_listed_hosts_and_blocks_fetches_and_images`、`profile_policy_file_is_loaded_and_bad_files_are_reported`、`mixed_content_is_blocked_for_https_pages`、`url_guard_blocks_before_network_and_on_redirects`、`internal_policy_snapshot_is_exposed`。
 
 ## 7. 已知限制与未来工作
 

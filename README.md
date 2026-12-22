@@ -52,8 +52,8 @@ Aura 被拆分为 **3 个独立组件仓库**（各自可独立构建与测试�
 | 仓库（本仓库中的位置） | 内容 | 测试数 |
 | --- | --- | --- |
 | **aui** — AuraUI 渲染引擎（`repos/aui/`） | `crates/aura-aui`：AuraUI 语法前端（AST/解析/代码生成/组件 schema/主题令牌/设计语言与地域调色板）；`crates/aura-aui-render`：约束布局、egui 绘制与交互、图片/文本编辑、41 个矢量图标、捆绑字体、玻璃/地域装饰模块 | 26 |
-| **logic** — TypeLua 逻辑引擎（`repos/logic/`） | `crates/aura-tlua`：TypeLua Go 编译器 FFI 桥与缓存；`crates/aura-logic`：TypeLua→Lua 编译、Lua 5.4 沙箱、预算护栏、`browser.*` API、Widget 校验、`HostAction` 队列 | 34 |
-| **browser** — 浏览器引擎与网络层（`repos/browser/`） | `crates/aura-browser`：Space/标签/历史/书签/存储、工作线程池、内置页面、原子持久化；`crates/aura-net`：HTTP(S)、DNS 固定、CORS、SSRF 防护、Cookie、图片解码 | 45 |
+| **logic** — TypeLua 逻辑引擎（`repos/logic/`） | `crates/aura-tlua`：TypeLua Go 编译器 FFI 桥与缓存；`crates/aura-logic`：TypeLua→Lua 编译、Lua 5.4 沙箱、预算护栏、`browser.*` API、Widget 校验、`HostAction` 队列 | 35 |
+| **browser** — 浏览器引擎与网络层（`repos/browser/`） | `crates/aura-browser`：Space/标签/历史/书签/存储、设计语言/地域/氛围设置、**企业策略引擎**、工作线程池、内置页面、原子持久化；`crates/aura-net`：HTTP(S)、DNS 固定、CORS、SSRF 防护、**混合内容拦截**、**UrlGuard 策略守卫**、Cookie、图片解码 | 59 |
 | **TypeLua**（`repos/TypeLua/`） | 上游 TypeLua 编译器仓库 + 新增的 `cmd/aura-tlua-bridge`（Go c-archive 桥，已提交在其 `main` 分支） | 上游 |
 | **本组合仓库**（umbrella） | `crates/aura-ui`（Arc 风格桌面外壳，binary `aura`）、`crates/aura-demo`（演示站点服务器）、`site/`、`examples/`、文档与截图；`repos/*` 用 git submodule 固定各组件提交 | 5 |
 
@@ -104,7 +104,11 @@ Aura 被拆分为 **3 个独立组件仓库**（各自可独立构建与测试�
   - 内置搜索页在运行时并行请求 Wikipedia 与 DuckDuckGo API，由 TypeLua 解析 JSON 并渲染为原生 AuraUI 结果页 —— 无需 HTML。
 - **会话与数据持久化**：Space、标签页、历史、书签、站点存储、设置原子写入（0600 权限、防损坏/防注入清洗）；`--private` 模式完全不落盘。
 - **演示站点 The Garden**：内置 `aura-demo` 服务器，提供首页、Field Notes（笔记 + `browser.storage` + 持久化）、Plant Explorer（`browser.fetch("/api/plants.json")` + 搜索/过滤）、自定义 404 页面与 JSON API；插画由 `scripts/make_site_art.py` 程序化生成。
-- **测试与文档**：共 112 个单元/集成测试（组件仓库 107 + 本仓库 5）覆盖语言编译、沙箱绕过、安全策略、引擎生命周期、持久化、设计系统与氛围动画调度；各组件仓库及本仓库均提供相应文档。
+- **企业级能力与安全加固**：
+  - **企业策略（Enterprise Policy）**：严格校验的 JSON 策略文件（`AURA_POLICY_FILE` → `<profile>/policy.json` → `/etc/aura/policy.json`）可设置域名黑/白名单（支持 `*.` 通配）、`https_only`、禁用隐私模式、强制主题/设计语言/地域/氛围/天气与 `homepage`；强制在导航、`browser.fetch`、图片、**每一跳重定向**与设置 setter 层生效；非法策略使桌面外壳 fail-closed 拒绝启动。内置 Settings 显示「Managed by your organization」并禁用被锁控件。详见 [docs/enterprise.md](docs/enterprise.md)。
+  - **混合内容拦截**：HTTPS 页面无法通过 fetch 或图片请求明文 HTTP 资源（含重定向），在连接前拒绝。
+  - **浏览器特性**：`Ctrl+P` 快速切换器（搜索并跳转标签页/空间/内置页）、`Ctrl+Shift+T` 重新打开最近关闭标签、历史页逐条删除、地址栏 Punycode 国际化域名警示。
+- **测试与文档**：共 125 个单元/集成测试（组件仓库 120 + 本仓库 5）覆盖语言编译、沙箱绕过、企业策略、混合内容、安全策略、引擎生命周期、持久化、设计系统与氛围动画调度；各组件仓库及本仓库均提供相应文档。
 
 ---
 
@@ -338,6 +342,9 @@ line 9:9  type '42' is not assignable to type 'string'  [TL3010]
 - 左侧栏：地域品牌徽记（Classic 叶形光球 / 新中式「雅」印章 / 和風「和」印章 / British 王冠徽章）、Space 切换卡片与弹窗、当前 Space 的标签页列表（支持滚动、加载中旋转指示、关闭按钮）、New Tab、底部 History / Bookmarks / Settings 入口；外观随 Material / Liquid Glass 与地域审美变化。
 - 外观设置：默认 Light / Material 3 / 和風（淡粉桜）；Settings 中可切换 Light/Dark、Design language（Material / Liquid Glass）、Regional palette（和風 / Classic / 新中式 / British），持久化到 `state.json` 并即时重渲染所有页面与外壳。
 - 氛围设置：Settings 的「Time & weather」卡片可开关本地时间/天气氛围（默认开启）并选择 Auto / Clear / Rain / Snow / Cloudy / Mist 天气心情；和風晴日会飘落少量樱花瓣；本地时钟只取设备时间，不发起网络请求也不读取位置。
+- 快速切换器（`Ctrl+P`）：居中的搜索面板，实时过滤打开的标签页（含其他 Space）、Space、内置页面与「新建标签」动作；支持方向键选择、Enter 打开、Esc/点击外部关闭。
+- 受管策略：Settings 顶部显示「Managed by your organization」及策略摘要；被策略锁定的按钮/开关显示禁用状态；地址栏对被策略拦截的页面显示专门错误页；Punycode 国际化域名显示警示图标与提示。
+- 历史页：支持逐条删除记录（垃圾桶按钮，经 TypeLua 内部动作进入引擎队列），同时保留搜索与两步确认清空全部。
 - 折叠后变为 64px 的图标轨道：Space 圆点、标签页徽标、新建 Space / 新建标签、底部入口与展开按钮。
 - 顶部工具栏：后退 / 前进 / 刷新（加载时显示旋转环）组成胶囊、地址栏（HTTPS 锁 / HTTP 提示 / `aura://` 星标、输入时高亮焦点环与历史/书签建议）、书签星标。
 - 地址栏行为：像 Arc 一样去掉 `https://` 显示；输入支持裸域名（`example.com`）、本地地址（`127.0.0.1:8787`、`localhost:8787` 自动 `http://`）、显式 `http(s)://`、`aura://...`，其余视为搜索（`aura://search?q=...`）；`file:`、`javascript:` 等协议会被明确拒绝。
@@ -349,6 +356,8 @@ line 9:9  type '42' is not assignable to type 'string'  [TL3010]
 | --- | --- |
 | `Ctrl+L` / `Ctrl+K` | 聚焦并全选地址栏 |
 | `Ctrl+T` | 新建标签页 |
+| `Ctrl+Shift+T` | 重新打开最近关闭的标签页（本会话最多记住 20 个） |
+| `Ctrl+P` | 打开快速切换器：搜索并跳转标签页 / Space / 内置页面 |
 | `Ctrl+W` | 关闭当前标签页 |
 | `Ctrl+R` / `F5` | 刷新 |
 | `Ctrl+D` | 收藏 / 取消收藏当前页 |
@@ -406,6 +415,9 @@ Aura 由三个组件仓库 + 组合外壳构成（详见 [docs/architecture.md](
 | 追踪 / 持久化隐私 | Cookie 仅存内存且不落盘，可在设置中一键清除；外部 `file:`/`data:`/`javascript:` 一律拒绝；不渲染 HTML/CSS/JS、不加载远程字体/样式；`--private` 完全无磁盘写入。 |
 | 内容欺骗与 MIME 混淆 | 只接受 `application/aui` + UTF-8；错误页与页面内容隔离在原生外壳内；拒绝在 URL 中嵌入用户名/密码；页面不能修改地址栏/工具栏外观。 |
 | 弹窗滥用 | 远程页面 `browser.open(url, true)` 仅允许在用户手势回调（点击等）中生效，`onLoad`/定时器/fetch 回调里的弹窗会被阻止并提示。远程页面不能导航或打开 `aura://` 内部页面。 |
+| 企业策略绕过 / 重定向逃逸 | 策略在导航、fetch、图片与设置 setter 引擎层强制执行；`aura-net` 的 `UrlGuard` 在初始请求与**每一跳重定向发出前**复查；非法策略使桌面外壳拒绝启动；策略文件大小/常规文件/符号链接/字段/主机模式/主页全部严格校验 | 策略单元测试与 `enterprise_policy_*`、`url_guard_blocks_*` |
+| 混合内容（HTTPS 页面请求 HTTP） | `PageContext::is_mixed_content` 在 fetch/API 与图片请求及其重定向中连接前拦截，不读取响应体 | `mixed_content_is_blocked_for_https_pages` |
+| IDN 同形异义欺骗 | 地址栏对 `xn--` Punycode 主机显示警示图标与 tooltip（HTTP + Punycode 叠加提示） | 地址栏渲染逻辑 |
 | 状态文件损坏/被篡改 | 读取持久化状态时逐项白名单清洗（只允许 `http/https/已知 aura` URL，清理控制字符，限制历史/书签/存储配额，校验 ID 与激活关系）；损坏 JSON 直接忽略并回到初始状态；原子写入（临时文件 + `rename`，0600/0700 权限）。 |
 | 图片解码漏洞/炸弹 | 仅 PNG/JPEG/WebP/GIF；`image` 解码器设置最大宽高 8192、最大 1600 万像素、分配上限 96 MiB；编码响应 ≤ 12 MiB；SVG 等不支持。 |
 | 浏览器外壳崩溃/挂起 | 所有 Lua 错误（解析/加载/渲染/回调/定时器/fetch/JSON/网络）都转为可恢复的页面错误或 toast；陈旧会话/回调/网络结果通过 generation 与 `CallbackRef` 失效安全丢弃；动作队列与渲染循环有轮次上限。 |
@@ -429,18 +441,18 @@ Aura 由三个组件仓库 + 组合外壳构成（详见 [docs/architecture.md](
 每个仓库都可以独立测试；组合仓库另验证演示站点与示例页面：
 
 ```bash
-# 组件仓库（各自是独立的 Cargo workspace，共 107 个测试）
+# 组件仓库（各自是独立的 Cargo workspace，共 120 个测试）
 (cd repos/aui && cargo test)      # 26：解析器、代码生成、组件 schema、约束布局、主题/地域调色板
-(cd repos/logic && cargo test)    # 34：TypeLua 类型擦除/诊断、沙箱与预算绕过、运行时/引擎契约
-(cd repos/browser && cargo test)  # 47：URL/Cookie/CORS/私有网段、本地 HTTP、页面/浏览器引擎/设置持久化
+(cd repos/logic && cargo test)    # 35：TypeLua 类型擦除/诊断、沙箱与预算绕过、运行时/引擎契约
+(cd repos/browser && cargo test)  # 59：企业策略、混合内容、URL/Cookie/CORS/私有网段、本地 HTTP、页面/浏览器引擎/设置持久化
 
 # 组合仓库（5 个测试：3 个氛围/时钟单元测试 + 演示站点与示例的 2 个测试）
 cargo test --workspace
 ```
 
 - `repos/aui`：解析器（参数/列表/颜色/字符串插值/Lua 感知扫描/`If`/`ForEach`/`script` 行号）、代码生成（主属性映射、控制器、错误位置等）、Widget schema（41 图标、属性表）、约束布局引擎（Page 居中/滚动范围、Row/Expanded/Spacer、Wrap 换行、Stack/Positioned）。
-- `repos/logic`：`aura-tlua` 的类型擦除、类型错误诊断、类/枚举输出、NUL 拒绝、缓存；`aura-logic` 的 AuraUI→TypeLua→Lua 管线与行号映射、渲染状态、`If`/`ForEach`、回调、fetch 队列与结果投递、JSON 往返、沙箱删减、属性/树校验、内存炸弹、无限循环（加载/渲染/回调）、协程逃逸、`pcall`/`xpcall`/`__close` 绕过、TypeLua 并发预算、定时器上限、存储配额、内部 API 隔离。
-- `repos/browser`：`aura-net` 的私有 IP 分类、URL 策略、MIME、请求头规则、Cookie 作用域/过期/配额，本地 HTTP 测试服务器验证重定向循环与非法协议、响应上限、凭据 URL 拒绝、私有网段阻断（请求不发出）、CORS 同源/跨源/预检/暴露头、跨源不带 Cookie、图片解码与限制、网络错误路径；`aura-browser` 的无头浏览器集成测试（本地 AuraUI 测试站点）：标签页渲染与输入/点击回调、重定向、类型错误行映射、非 AuraUI 内容拒绝、脚本错误页、异步 fetch、存储作用域与重载持久化、远程页面不能导航到内部页面、弹窗手势限制、定时器、图片加载缓存、Space/标签生命周期、会话持久化与恢复、损坏与恶意 `state.json` 清洗、历史/书签内置页实时数据、前进/后退。
+- `repos/logic`：`aura-tlua` 的类型擦除、类型错误诊断、类/枚举输出、NUL 拒绝、缓存；`aura-logic` 的 AuraUI→TypeLua→Lua 管线与行号映射、渲染状态、`If`/`ForEach`、回调、fetch 队列与结果投递、JSON 往返、沙箱删减、属性/树校验、内存炸弹、无限循环（加载/渲染/回调）、协程逃逸、`pcall`/`xpcall`/`__close` 绕过、TypeLua 并发预算、定时器上限、存储配额、内部 API 隔离、策略快照与 `removeHistory` 动作。
+- `repos/browser`：`aura-net` 的私有 IP 分类、URL 策略、MIME、请求头规则、Cookie 作用域/过期/配额、**混合内容拦截**、**UrlGuard 初始请求/重定向阻断**，本地 HTTP 测试服务器验证重定向循环与非法协议、响应上限、凭据 URL 拒绝、私有网段阻断（请求不发出）、CORS 同源/跨源/预检/暴露头、跨源不带 Cookie、图片解码与限制、网络错误路径；`aura-browser` 的无头浏览器集成测试（本地 AuraUI 测试站点）：标签页渲染与输入/点击回调、重定向、类型错误行映射、非 AuraUI 内容拒绝、脚本错误页、异步 fetch、存储作用域与重载持久化、远程页面不能导航到内部页面、弹窗手势限制、定时器、图片加载缓存、Space/标签生命周期、会话持久化与恢复、损坏与恶意 `state.json` 清洗、历史/书签内置页实时数据、前进/后退、**企业策略强制设置/锁定、导航与 fetch/图片阻断、受管 Settings 横幅、配置文件加载与非法策略拒绝、重新打开关闭标签、逐条删除历史**。
 - 组合仓库 `aura-demo`：站点所有 `.aui` 页面编译/加载/渲染，完成 Plant Explorer 的 fetch 结果状态渲染验证，全部示例页面编译/渲染。
 - UI 外壳在 Xvfb（`LIBGL_ALWAYS_SOFTWARE=1`）下实际启动，通过 `xdotool` 驱动点击/输入/滚轮/快捷键进行人工与截图验证（`docs/screenshots/`）。
 
@@ -490,6 +502,7 @@ cargo test --workspace
 - [浏览器引擎架构](https://github.com/aura-browser/browser/blob/main/docs/architecture.md) — 浏览器引擎状态机、网络策略与线程模型
 - [docs/architecture.md](docs/architecture.md) — 三仓库组合方式、端到端管线、外壳实现
 - [docs/security.md](docs/security.md) — 信任边界、威胁与缓解、测试索引、已知限制
+- [docs/enterprise.md](docs/enterprise.md) — 企业策略文件、强制执行位置、混合内容/重定向安全、隐私与验证
 
 ---
 
