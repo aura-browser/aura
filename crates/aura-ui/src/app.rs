@@ -2,11 +2,16 @@
 //! sidebar, spaces, tab list, floating address pill, command palette-free
 //! keyboard flow, error/loading screens, suggestions and toasts.
 
+use aura_aui::theme::{RegionStyle, UiStyle};
 use aura_aui::CallbackArg;
 use aura_aui_render::fonts::{
     install as install_fonts, MONO, SANS_400, SANS_500, SANS_600, SANS_700, SANS_800, SERIF,
+    SERIF_BRITISH, SERIF_BRITISH_BOLD, SERIF_BRITISH_ITALIC, SERIF_ITALIC,
 };
 use aura_aui_render::icons::paint_icon;
+use aura_aui_render::motifs::{
+    paint_glass_rim, paint_rounded_gradient, paint_soft_glow, paint_watermark,
+};
 use aura_aui_render::page::{
     build_page_cache, draw_page, keyboard_scroll, mask_rounded_corners_solid,
     paint_linear_gradient, paint_soft_shadow, PageCache, PageState,
@@ -21,7 +26,7 @@ use aura_browser::{
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{
     self, Align, CentralPanel, Color32, Context, CornerRadius, CursorIcon, FontFamily, FontId,
-    Frame, Galley, Id, Key, Margin, Order, Pos2, Rect, RichText, Sense, Stroke, StrokeKind,
+    Frame, Galley, Id, Key, Margin, Order, Pos2, Rect, RichText, Sense, Shape, Stroke, StrokeKind,
     TextEdit, TextStyle, Ui, Vec2,
 };
 use std::collections::HashSet;
@@ -39,12 +44,148 @@ fn addr_id() -> Id {
     Id::new(ADDRESS_ID)
 }
 
-fn c(hex: &str) -> Color32 {
+fn parse_color(hex: &str) -> Color32 {
     aura_aui_render::theme::hex(hex)
 }
 
-fn parse_color(hex: &str) -> Color32 {
-    aura_aui_render::theme::hex(hex)
+/// Serif family for the active regional aesthetic (Liberation Serif for the
+/// British region, Instrument Serif elsewhere).
+fn serif_for(theme: &ChromeTheme, weight: u16, italic: bool) -> FontFamily {
+    match theme.region {
+        RegionStyle::British => {
+            let name = if italic {
+                SERIF_BRITISH_ITALIC
+            } else if weight >= 600 {
+                SERIF_BRITISH_BOLD
+            } else {
+                SERIF_BRITISH
+            };
+            FontFamily::Name(name.into())
+        }
+        _ => FontFamily::Name(if italic { SERIF_ITALIC } else { SERIF }.into()),
+    }
+}
+
+fn brand_font(theme: &ChromeTheme) -> FontFamily {
+    match theme.region {
+        RegionStyle::Classic => {
+            if theme.is_material() {
+                sans(800)
+            } else {
+                sans(700)
+            }
+        }
+        _ => serif_for(theme, 600, false),
+    }
+}
+
+fn region_tag(theme: &ChromeTheme) -> Option<&'static str> {
+    match theme.region {
+        RegionStyle::Classic => None,
+        RegionStyle::Chinese => Some("新中式"),
+        RegionStyle::Japanese => Some("和風"),
+        RegionStyle::British => Some("BRITISH"),
+    }
+}
+
+fn style_shadow(p: &egui::Painter, rect: Rect, radius: f32, strength: f32, theme: &ChromeTheme) {
+    let mult = if theme.is_glass() { 1.25 } else { 0.5 };
+    paint_soft_shadow(p, rect, radius, strength * mult, theme.dark);
+}
+
+/// A style-aware floating panel: soft shadow, rounded fill, hairline border
+/// and (for Liquid Glass) a specular rim.
+fn paint_panel(
+    p: &egui::Painter,
+    rect: Rect,
+    radius: f32,
+    fill: Color32,
+    border: Color32,
+    shadow: f32,
+    theme: &ChromeTheme,
+) {
+    if shadow > 0.0 {
+        style_shadow(p, rect, radius, shadow, theme);
+    }
+    let cr = CornerRadius::same(radius.round().clamp(0.0, 255.0) as u8);
+    if theme.is_glass() {
+        let top = with_alpha(
+            mix(fill, Color32::WHITE, if theme.dark { 0.12 } else { 0.24 }),
+            fill.a(),
+        );
+        paint_rounded_gradient(p, rect, radius, top, fill);
+    } else {
+        p.rect_filled(rect, cr, fill);
+    }
+    p.rect_stroke(rect, cr, Stroke::new(1.0_f32, border), StrokeKind::Inside);
+    if theme.is_glass() {
+        paint_glass_rim(p, rect, radius, theme, 0.9);
+    }
+}
+
+fn paint_page_shadow(p: &egui::Painter, rect: Rect, radius: f32, theme: &ChromeTheme) {
+    if theme.is_glass() {
+        style_shadow(p, rect, radius, 1.45, theme);
+    } else {
+        style_shadow(p, rect, radius, 0.42, theme);
+    }
+}
+
+fn paint_page_border(p: &egui::Painter, rect: Rect, radius: f32, theme: &ChromeTheme) {
+    let cr = CornerRadius::same(radius.round().clamp(0.0, 255.0) as u8);
+    if theme.is_glass() {
+        p.rect_stroke(
+            rect,
+            cr,
+            Stroke::new(1.1_f32, with_alpha(theme.highlight, 178)),
+            StrokeKind::Inside,
+        );
+        paint_glass_rim(p, rect, radius, theme, 0.78);
+    } else {
+        p.rect_stroke(
+            rect,
+            cr,
+            Stroke::new(
+                1.0_f32,
+                with_alpha(theme.border, if theme.dark { 160 } else { 210 }),
+            ),
+            StrokeKind::Inside,
+        );
+    }
+}
+
+fn blank_page_fill(theme: &ChromeTheme) -> Color32 {
+    if theme.is_glass() {
+        with_alpha(
+            mix(theme.bg, theme.surface, 0.35),
+            if theme.dark { 246 } else { 242 },
+        )
+    } else {
+        theme.bg
+    }
+}
+
+fn decorative_page_card(p: &egui::Painter, card: Rect, radius: f32, theme: &ChromeTheme) {
+    paint_page_shadow(p, card, radius, theme);
+    let cr = CornerRadius::same(radius.round().clamp(0.0, 255.0) as u8);
+    let base = blank_page_fill(theme);
+    if theme.is_glass() {
+        let top = with_alpha(
+            mix(base, Color32::WHITE, if theme.dark { 0.12 } else { 0.22 }),
+            base.a(),
+        );
+        let bottom = with_alpha(
+            mix(base, theme.sky, if theme.dark { 0.12 } else { 0.14 }),
+            base.a(),
+        );
+        paint_rounded_gradient(p, card, radius, top, bottom);
+    } else {
+        p.rect_filled(card, cr, base);
+    }
+    if theme.region != RegionStyle::Classic {
+        paint_watermark(p, card, theme, 0.9);
+    }
+    paint_page_border(p, card, radius, theme);
 }
 
 // ---------------------------------------------------------------------------
@@ -90,10 +231,6 @@ fn sans(weight: u16) -> FontFamily {
         _ => SANS_400,
     };
     FontFamily::Name(name.into())
-}
-
-fn serif() -> FontFamily {
-    FontFamily::Name(SERIF.into())
 }
 
 fn paint_centered_galley(
@@ -156,18 +293,41 @@ fn chrome_icon_btn(
     let hovered = resp.hovered() && enabled;
     let t = ui.ctx().animate_bool_with_time(id.with("hv"), hovered, 0.1);
     let p = ui.painter();
-    let radius = (rect.width().min(rect.height()) * 0.32)
-        .round()
-        .clamp(6.0, 14.0) as u8;
+    let glass = theme.is_glass();
+    let radius_f = (rect.width().min(rect.height()) * 0.5)
+        .floor()
+        .clamp(6.0, 24.0);
+    let radius = radius_f as u8;
+    let cr = CornerRadius::same(radius);
     if active {
-        p.rect_filled(rect, CornerRadius::same(radius), theme.accent_soft);
+        let fill = if glass {
+            with_alpha(mix(theme.surface, theme.accent_soft, 0.55), 218)
+        } else {
+            theme.accent_soft
+        };
+        p.rect_filled(rect, cr, fill);
+        if glass {
+            paint_glass_rim(p, rect, radius_f, theme, 0.72);
+        }
     } else if t > 0.01 {
-        let bg = if theme.dark {
+        let bg = if glass {
+            Color32::from_rgba_unmultiplied(
+                255,
+                255,
+                255,
+                ((if theme.dark { 30.0 } else { 90.0 }) * t) as u8,
+            )
+        } else if theme.is_material() {
+            with_alpha(theme.text, (18.0 * t) as u8)
+        } else if theme.dark {
             Color32::from_rgba_unmultiplied(255, 255, 255, (26.0 * t) as u8)
         } else {
             Color32::from_rgba_unmultiplied(28, 44, 36, (20.0 * t) as u8)
         };
-        p.rect_filled(rect, CornerRadius::same(radius), bg);
+        p.rect_filled(rect, cr, bg);
+        if glass {
+            paint_glass_rim(p, rect, radius_f, theme, 0.4 * t);
+        }
     }
     let color = if !enabled {
         with_alpha(theme.muted, 95)
@@ -212,9 +372,20 @@ fn chrome_pill_btn(
     let pressed = resp.is_pointer_button_down_on();
     let t = ui.ctx().animate_bool_with_time(id.with("hv"), hovered, 0.1);
     let p = ui.painter();
+    let glass = theme.is_glass();
     let (base_bg, base_fg, border) = match kind {
         PillKind::Primary => (theme.accent, theme.on_accent, None),
-        PillKind::Secondary => (theme.surface2, theme.text, Some(theme.border)),
+        PillKind::Secondary => {
+            if glass {
+                (
+                    with_alpha(theme.surface, if theme.dark { 182 } else { 188 }),
+                    theme.text,
+                    Some(with_alpha(theme.highlight, 170)),
+                )
+            } else {
+                (theme.surface2, theme.text, Some(theme.border))
+            }
+        }
         PillKind::Ghost => (Color32::TRANSPARENT, theme.text, None),
     };
     let bg = match kind {
@@ -227,16 +398,43 @@ fn chrome_pill_btn(
         PillKind::Ghost => with_alpha(theme.text, (0.07 * t * 255.0) as u8),
     };
     let fg = base_fg;
-    let radius = (rect.height() * 0.5).round().clamp(10.0, 24.0) as u8;
+    let radius_f = (rect.height() * 0.5).round().clamp(10.0, 24.0);
+    let radius = radius_f as u8;
     let cr = CornerRadius::same(radius);
-    if kind == PillKind::Primary {
-        paint_soft_shadow(p, rect, rect.height() * 0.5, 0.5, theme.dark);
+    if kind == PillKind::Primary && glass {
+        paint_soft_shadow(p, rect, radius_f, 1.0, theme.dark);
     }
     if bg.a() > 0 {
-        p.rect_filled(rect, cr, bg);
+        let fill = if glass && kind == PillKind::Primary {
+            with_alpha(bg, 236)
+        } else {
+            bg
+        };
+        if glass && matches!(kind, PillKind::Primary | PillKind::Secondary) {
+            let top = with_alpha(
+                mix(fill, Color32::WHITE, if theme.dark { 0.14 } else { 0.26 }),
+                fill.a(),
+            );
+            paint_rounded_gradient(p, rect, radius_f, top, fill);
+        } else {
+            p.rect_filled(rect, cr, fill);
+        }
     }
     if let Some(b) = border {
         p.rect_stroke(rect, cr, Stroke::new(1.0_f32, b), StrokeKind::Inside);
+    }
+    if glass && matches!(kind, PillKind::Primary | PillKind::Secondary) {
+        paint_glass_rim(
+            p,
+            rect,
+            radius_f,
+            theme,
+            if kind == PillKind::Primary {
+                0.95
+            } else {
+                0.72
+            },
+        );
     }
     let galley = make_galley(
         ui.ctx(),
@@ -417,30 +615,269 @@ fn paint_space_orb(p: &egui::Painter, center: Pos2, r: f32, color_hex: &str, nam
     );
 }
 
-fn paint_brand_orb(p: &egui::Painter, center: Pos2, r: f32) {
-    p.circle_filled(center, r, c("#2F6F5B"));
-    p.circle_filled(
-        Pos2::new(center.x - r * 0.20, center.y - r * 0.22),
-        r * 0.72,
-        with_alpha(c("#5DAE8F"), 205),
-    );
-    p.circle_filled(
-        Pos2::new(center.x + r * 0.26, center.y + r * 0.20),
-        r * 0.56,
-        with_alpha(c("#E7A47A"), 165),
-    );
-    p.circle_filled(
-        Pos2::new(center.x - r * 0.30, center.y - r * 0.34),
-        r * 0.30,
-        with_alpha(c("#D7F0E2"), 190),
-    );
-    let s = r * 1.05;
-    paint_icon(
-        p,
-        Rect::from_center_size(center, Vec2::splat(s)),
-        "leaf",
-        with_alpha(Color32::WHITE, 238),
-    );
+fn paint_brand_orb(p: &egui::Painter, center: Pos2, r: f32, theme: &ChromeTheme) {
+    let glassy = theme.is_glass();
+    if glassy {
+        paint_soft_glow(
+            p,
+            center,
+            r * 2.2,
+            mix(theme.accent, Color32::WHITE, 0.25),
+            if theme.dark { 70.0 } else { 54.0 },
+        );
+    }
+    match theme.region {
+        RegionStyle::Classic => {
+            p.circle_filled(center, r, theme.accent);
+            p.circle_filled(
+                Pos2::new(center.x - r * 0.20, center.y - r * 0.22),
+                r * 0.72,
+                with_alpha(mix(theme.accent, Color32::WHITE, 0.35), 205),
+            );
+            p.circle_filled(
+                Pos2::new(center.x + r * 0.26, center.y + r * 0.20),
+                r * 0.56,
+                with_alpha(theme.warm, 165),
+            );
+            p.circle_filled(
+                Pos2::new(center.x - r * 0.30, center.y - r * 0.34),
+                r * 0.30,
+                with_alpha(mix(theme.accent_soft, Color32::WHITE, 0.5), 190),
+            );
+            paint_icon(
+                p,
+                Rect::from_center_size(center, Vec2::splat(r * 1.05)),
+                "leaf",
+                with_alpha(Color32::WHITE, 238),
+            );
+        }
+        RegionStyle::Chinese => {
+            // Cinnabar seal with a gilded inner rule and the character 雅.
+            let side = r * 1.92;
+            let seal = Rect::from_center_size(center, Vec2::splat(side));
+            let cr = CornerRadius::same((r * 0.34).round().clamp(2.0, 12.0) as u8);
+            p.rect_filled(seal, cr, theme.accent);
+            p.rect_stroke(
+                seal.shrink(2.0),
+                CornerRadius::same((r * 0.25).round().clamp(1.0, 10.0) as u8),
+                Stroke::new(1.0_f32, with_alpha(theme.warm, 200)),
+                StrokeKind::Inside,
+            );
+            let g = make_galley(
+                p.ctx(),
+                "雅",
+                r * 1.14,
+                sans(700),
+                theme.on_accent,
+                f32::INFINITY,
+                1,
+                Align::LEFT,
+                0.0,
+                None,
+            );
+            p.galley(
+                Pos2::new(
+                    center.x - g.size().x * 0.5,
+                    center.y - g.size().y * 0.5 - 0.5,
+                ),
+                g,
+                theme.on_accent,
+            );
+            if glassy {
+                p.rect_filled(
+                    Rect::from_min_size(seal.min, Vec2::new(side, side * 0.42)),
+                    CornerRadius {
+                        nw: cr.nw,
+                        ne: cr.ne,
+                        sw: 0,
+                        se: 0,
+                    },
+                    with_alpha(Color32::WHITE, 26),
+                );
+            }
+        }
+        RegionStyle::Japanese => {
+            // Indigo hanko with 和 and a small sakura dot.
+            p.circle_filled(center, r, theme.accent);
+            p.circle_stroke(
+                center,
+                r - 1.5,
+                Stroke::new(1.2_f32, with_alpha(theme.highlight, 150)),
+            );
+            let g = make_galley(
+                p.ctx(),
+                "和",
+                r * 1.14,
+                sans(700),
+                theme.on_accent,
+                f32::INFINITY,
+                1,
+                Align::LEFT,
+                0.0,
+                None,
+            );
+            p.galley(
+                Pos2::new(
+                    center.x - g.size().x * 0.5,
+                    center.y - g.size().y * 0.5 - 0.5,
+                ),
+                g,
+                theme.on_accent,
+            );
+            p.circle_filled(
+                Pos2::new(center.x + r * 0.62, center.y - r * 0.68),
+                r * 0.30,
+                theme.warm,
+            );
+            if glassy {
+                p.circle_filled(
+                    Pos2::new(center.x - r * 0.32, center.y - r * 0.38),
+                    r * 0.30,
+                    with_alpha(Color32::WHITE, 60),
+                );
+            }
+        }
+        RegionStyle::British => {
+            // Racing-green crest: brass double ring and a small crown.
+            p.circle_filled(center, r, theme.accent);
+            p.circle_stroke(center, r - 0.8, Stroke::new(1.6_f32, theme.warm));
+            p.circle_stroke(
+                center,
+                r - 3.4,
+                Stroke::new(0.9_f32, with_alpha(theme.warm, 150)),
+            );
+            let s = r / 12.0;
+            let crown_col = if glassy {
+                Color32::from_rgb(0xFF, 0xFB, 0xEF)
+            } else {
+                theme.on_accent
+            };
+            let pts = vec![
+                Pos2::new(center.x - 6.2 * s, center.y + 3.8 * s),
+                Pos2::new(center.x - 6.2 * s, center.y - 3.0 * s),
+                Pos2::new(center.x - 2.5 * s, center.y + 0.2 * s),
+                Pos2::new(center.x, center.y - 4.6 * s),
+                Pos2::new(center.x + 2.5 * s, center.y + 0.2 * s),
+                Pos2::new(center.x + 6.2 * s, center.y - 3.0 * s),
+                Pos2::new(center.x + 6.2 * s, center.y + 3.8 * s),
+                Pos2::new(center.x - 6.2 * s, center.y + 3.8 * s),
+            ];
+            p.add(Shape::line(pts, Stroke::new(1.45_f32 * s, crown_col)));
+            for (dx, dy) in [(-6.2_f32, -3.6_f32), (0.0, -5.2), (6.2, -3.6)] {
+                p.circle_filled(
+                    Pos2::new(center.x + dx * s, center.y + dy * s),
+                    1.1 * s,
+                    theme.warm,
+                );
+            }
+            p.line_segment(
+                [
+                    Pos2::new(center.x - 6.2 * s, center.y - 0.4 * s),
+                    Pos2::new(center.x + 6.2 * s, center.y - 0.4 * s),
+                ],
+                Stroke::new(1.0_f32 * s, with_alpha(theme.warm, 210)),
+            );
+            if glassy {
+                p.circle_filled(
+                    Pos2::new(center.x - r * 0.34, center.y - r * 0.38),
+                    r * 0.28,
+                    with_alpha(Color32::WHITE, 42),
+                );
+            }
+        }
+    }
+    if glassy {
+        paint_glass_rim(
+            p,
+            Rect::from_center_size(center, Vec2::splat(r * 2.05)),
+            r,
+            theme,
+            0.55,
+        );
+    }
+}
+
+fn paint_canvas_backdrop(p: &egui::Painter, full: Rect, theme: &ChromeTheme) {
+    let dark = theme.dark;
+    p.rect_filled(full, 0.0, theme.canvas);
+    match theme.style {
+        UiStyle::Material => {
+            paint_linear_gradient(
+                p,
+                full,
+                &[theme.canvas_top, theme.canvas, theme.canvas_bottom],
+                true,
+            );
+            // Quiet Material You tonal shapes: flat, generous, tinted by the
+            // regional palette.
+            p.circle_filled(
+                Pos2::new(full.right() - 30.0, full.top() - 30.0),
+                390.0,
+                with_alpha(theme.glow_a, if dark { 34 } else { 24 }),
+            );
+            p.circle_filled(
+                Pos2::new(full.right() + 60.0, full.bottom() + 80.0),
+                300.0,
+                with_alpha(theme.glow_b, if dark { 24 } else { 32 }),
+            );
+            p.circle_filled(
+                Pos2::new(full.left() + 80.0, full.bottom() - 40.0),
+                230.0,
+                with_alpha(theme.glow_c, if dark { 30 } else { 36 }),
+            );
+        }
+        UiStyle::Glass => {
+            paint_linear_gradient(
+                p,
+                full,
+                &[theme.canvas_top, theme.canvas, theme.canvas_bottom],
+                true,
+            );
+            let base_a = if dark { 110.0 } else { 135.0 };
+            let specs = [
+                (
+                    Pos2::new(full.right() - 40.0, full.top() + 20.0),
+                    430.0,
+                    theme.glow_a,
+                    1.0,
+                ),
+                (
+                    Pos2::new(full.left() + 250.0, full.bottom() + 30.0),
+                    440.0,
+                    theme.glow_b,
+                    0.9,
+                ),
+                (
+                    Pos2::new(full.left() + 70.0, full.top() + 140.0),
+                    350.0,
+                    theme.glow_c,
+                    1.0,
+                ),
+                (
+                    Pos2::new(full.right() - 180.0, full.bottom() - 20.0),
+                    350.0,
+                    theme.glow_a,
+                    0.7,
+                ),
+                (
+                    Pos2::new(full.left() + 480.0, full.top() + 200.0),
+                    280.0,
+                    theme.glow_b,
+                    0.45,
+                ),
+            ];
+            for (center, rad, color, k) in specs {
+                paint_soft_blob(p, center, rad, color, base_a * k);
+            }
+            paint_soft_glow(
+                p,
+                Pos2::new(full.left() + 560.0, full.top() + 20.0),
+                260.0,
+                Color32::WHITE,
+                if dark { 12.0 } else { 52.0 },
+            );
+        }
+    }
 }
 
 fn paint_soft_blob(
@@ -450,21 +887,7 @@ fn paint_soft_blob(
     color: Color32,
     base_alpha: f32,
 ) {
-    // Stacked translucent circles approximate a soft radial glow.
-    let layers = 10;
-    for i in (1..=layers).rev() {
-        let t = i as f32 / layers as f32;
-        let r = radius * t;
-        let falloff = (1.0 - t).powf(1.5);
-        let a = (base_alpha * falloff * 0.55).clamp(0.0, 255.0) as u8;
-        if a > 0 {
-            painter.circle_filled(
-                center,
-                r,
-                Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), a),
-            );
-        }
-    }
+    paint_soft_glow(painter, center, radius, color, base_alpha);
 }
 
 // ---------------------------------------------------------------------------
@@ -556,7 +979,9 @@ impl AuraApp {
         let ctx = &cc.egui_ctx;
         install_fonts(ctx);
         let dark = browser.settings.theme == "dark";
-        let theme = ChromeTheme::new(&browser.theme_tokens(), dark);
+        let style = UiStyle::parse(&browser.settings.ui_style);
+        let region = RegionStyle::parse(&browser.settings.region);
+        let theme = ChromeTheme::new_styled(&browser.theme_tokens(), dark, style, region);
         apply_style(ctx, &theme);
         let mut app = AuraApp {
             browser,
@@ -892,42 +1317,69 @@ impl AuraApp {
     fn draw_sidebar(&mut self, ui: &mut Ui, full: Rect) {
         let collapsed = self.browser.settings.sidebar_collapsed;
         let w = if collapsed { RAIL_W } else { SIDEBAR_W };
-        let rect = Rect::from_min_size(full.min, Vec2::new(w, full.height()));
+        let full_rect = Rect::from_min_size(full.min, Vec2::new(w, full.height()));
         let p = ui.painter().clone();
-        // Vertical gradient, clipped to the sidebar.
-        let sp = p.with_clip_rect(rect);
-        paint_linear_gradient(
-            &sp,
-            rect,
-            &[self.theme.sidebar_top, self.theme.sidebar_bottom],
-            true,
-        );
-        // Organic soft blobs for depth.
-        paint_soft_blob(
-            &sp,
-            Pos2::new(rect.right() - 30.0, rect.top() + 105.0),
-            190.0,
-            self.theme.accent,
-            if self.theme.dark { 30.0 } else { 26.0 },
-        );
-        paint_soft_blob(
-            &sp,
-            Pos2::new(rect.left() - 36.0, rect.bottom() - 170.0),
-            220.0,
-            self.theme.warm,
-            if self.theme.dark { 22.0 } else { 44.0 },
-        );
-        // Hairline separator + soft shadow toward the canvas.
-        p.line_segment(
-            [
-                Pos2::new(rect.right() - 0.5, full.top()),
-                Pos2::new(rect.right() - 0.5, full.bottom()),
-            ],
-            Stroke::new(
-                1.0_f32,
-                with_alpha(self.theme.border, if self.theme.dark { 150 } else { 210 }),
-            ),
-        );
+        let theme = self.theme.clone();
+        let glass = theme.is_glass();
+        let (rect, panel_radius) = if glass {
+            let inset = if collapsed { 8.0 } else { 10.0 };
+            (full_rect.shrink2(Vec2::new(inset, 10.0)), 26.0)
+        } else {
+            (full_rect, 0.0)
+        };
+        if glass {
+            style_shadow(&p, rect, panel_radius, 0.85, &theme);
+            paint_rounded_gradient(
+                &p,
+                rect,
+                panel_radius,
+                theme.sidebar_top,
+                theme.sidebar_bottom,
+            );
+            let cr = CornerRadius::same(panel_radius as u8);
+            p.rect_stroke(
+                rect,
+                cr,
+                Stroke::new(1.0_f32, with_alpha(theme.highlight, 190)),
+                StrokeKind::Inside,
+            );
+            paint_glass_rim(&p, rect, panel_radius, &theme, 0.85);
+        } else {
+            // Material navigation drawer: flat tonal fill, quiet shapes.
+            let sp = p.with_clip_rect(full_rect);
+            paint_linear_gradient(
+                &sp,
+                full_rect,
+                &[theme.sidebar_top, theme.sidebar_bottom],
+                true,
+            );
+            sp.circle_filled(
+                Pos2::new(full_rect.right() - 36.0, full_rect.top() + 70.0),
+                160.0,
+                with_alpha(theme.glow_a, if theme.dark { 26 } else { 18 }),
+            );
+            sp.circle_filled(
+                Pos2::new(full_rect.left() - 30.0, full_rect.bottom() - 110.0),
+                170.0,
+                with_alpha(theme.glow_b, if theme.dark { 22 } else { 26 }),
+            );
+            p.line_segment(
+                [
+                    Pos2::new(full_rect.right() - 0.5, full.top()),
+                    Pos2::new(full_rect.right() - 0.5, full.bottom()),
+                ],
+                Stroke::new(
+                    1.0_f32,
+                    with_alpha(theme.border, if theme.dark { 150 } else { 210 }),
+                ),
+            );
+        }
+        // Regional ornament (moon gate & clouds, sun & waves, tartan & rules)
+        // sits quietly behind the sidebar controls.
+        if theme.region != RegionStyle::Classic {
+            let wp = p.with_clip_rect(rect);
+            paint_watermark(&wp, rect, &theme, 0.55);
+        }
         if collapsed {
             self.draw_rail(ui, rect);
         } else {
@@ -944,24 +1396,47 @@ impl AuraApp {
 
         // Brand row.
         let top = rect.top() + 16.0;
-        paint_brand_orb(&p, Pos2::new(x0 + 15.0, top + 17.0), 11.5);
+        paint_brand_orb(&p, Pos2::new(x0 + 15.0, top + 17.0), 11.5, &theme);
         let g = make_galley(
             ui.ctx(),
             "Aura",
             17.5,
-            sans(700),
+            brand_font(&theme),
             theme.text,
             200.0,
             1,
             Align::LEFT,
-            -0.1,
+            if theme.is_material() { 0.0 } else { 0.1 },
             None,
         );
+        let gw = g.size().x;
         p.galley(
             Pos2::new(x0 + 36.0, top + 17.0 - g.size().y * 0.5),
             g,
             theme.text,
         );
+        if let Some(tag) = region_tag(&theme) {
+            let tg = make_galley(
+                ui.ctx(),
+                tag,
+                9.2,
+                sans(600),
+                theme.accent,
+                90.0,
+                1,
+                Align::LEFT,
+                0.9,
+                None,
+            );
+            let tx = x0 + 36.0 + gw + 8.0;
+            if tx + tg.size().x < x1 - 36.0 {
+                p.galley(
+                    Pos2::new(tx, top + 20.0 - tg.size().y * 0.5),
+                    tg,
+                    theme.accent,
+                );
+            }
+        }
         let collapse_rect = Rect::from_min_size(Pos2::new(x1 - 32.0, top + 1.0), Vec2::splat(32.0));
         if chrome_icon_btn(
             ui,
@@ -989,19 +1464,49 @@ impl AuraApp {
             space_resp.hovered() || self.space_popup_open,
             0.1,
         );
-        paint_soft_shadow(&p, space_rect, 15.0, 0.55, theme.dark);
-        let base_fill = mix(theme.surface, theme.surface2, 0.15);
-        let fill = mix(base_fill, theme.accent_soft, 0.5 * st);
-        p.rect_filled(space_rect, CornerRadius::same(15), fill);
+        let space_r = if theme.is_glass() { 18.0 } else { 16.0 };
+        let space_cr = CornerRadius::same(space_r as u8);
+        style_shadow(&p, space_rect, space_r, 0.55, &theme);
+        let base_fill = if theme.is_glass() {
+            with_alpha(
+                mix(theme.surface, theme.accent_soft, 0.30),
+                if theme.dark { 196 } else { 192 },
+            )
+        } else {
+            mix(theme.surface, theme.surface2, 0.15)
+        };
+        let fill = mix(
+            base_fill,
+            theme.accent_soft,
+            if theme.is_glass() {
+                0.22 * st
+            } else {
+                0.5 * st
+            },
+        );
+        if theme.is_glass() {
+            let top = with_alpha(
+                mix(fill, Color32::WHITE, if theme.dark { 0.10 } else { 0.20 }),
+                fill.a(),
+            );
+            paint_rounded_gradient(&p, space_rect, space_r, top, fill);
+        } else {
+            p.rect_filled(space_rect, space_cr, fill);
+        }
+        let space_border = if theme.is_glass() {
+            mix(with_alpha(theme.highlight, 170), theme.accent, 0.35 * st)
+        } else {
+            mix(with_alpha(theme.border, 220), theme.accent, 0.45 * st)
+        };
         p.rect_stroke(
             space_rect,
-            CornerRadius::same(15),
-            Stroke::new(
-                1.0_f32,
-                mix(with_alpha(theme.border, 220), theme.accent, 0.45 * st),
-            ),
+            space_cr,
+            Stroke::new(1.0_f32, space_border),
             StrokeKind::Inside,
         );
+        if theme.is_glass() {
+            paint_glass_rim(&p, space_rect, space_r, &theme, 0.65);
+        }
         paint_space_orb(
             &p,
             Pos2::new(space_rect.left() + 27.0, space_rect.center().y),
@@ -1152,29 +1657,83 @@ impl AuraApp {
             let ht =
                 ui.ctx()
                     .animate_bool_with_time(row_id.with("hv"), row_hovered && !active, 0.1);
-            // Background.
+            // Background: Material pill indicator, floating glass capsule,
+            // or regional accents (cinnabar/indigo marker, tartan double rule).
+            let row_r: f32 = if theme.is_glass() { 16.0 } else { 20.0 };
+            let row_cr = CornerRadius::same(row_r as u8);
             if active {
-                if !theme.dark {
-                    tp.rect_filled(
-                        row.translate(Vec2::new(0.0, 2.0)),
-                        CornerRadius::same(13),
-                        Color32::from_rgba_unmultiplied(30, 40, 32, 18),
-                    );
+                tp.rect_filled(row, row_cr, theme.tab_active);
+                match theme.region {
+                    RegionStyle::Chinese => {
+                        tp.rect_filled(
+                            Rect::from_min_size(
+                                Pos2::new(row.left() + 3.0, row.center().y - 9.0),
+                                Vec2::new(3.0, 18.0),
+                            ),
+                            CornerRadius::same(2),
+                            theme.accent,
+                        );
+                        tp.rect_stroke(
+                            row,
+                            row_cr,
+                            Stroke::new(1.0_f32, with_alpha(theme.warm, 115)),
+                            StrokeKind::Inside,
+                        );
+                    }
+                    RegionStyle::Japanese => {
+                        tp.rect_filled(
+                            Rect::from_min_size(
+                                Pos2::new(row.left() + 3.0, row.center().y - 8.0),
+                                Vec2::new(2.2, 16.0),
+                            ),
+                            CornerRadius::same(1),
+                            theme.accent,
+                        );
+                        tp.rect_stroke(
+                            row,
+                            row_cr,
+                            Stroke::new(
+                                1.0_f32,
+                                with_alpha(theme.border, if theme.dark { 140 } else { 170 }),
+                            ),
+                            StrokeKind::Inside,
+                        );
+                    }
+                    RegionStyle::British => {
+                        tp.rect_stroke(
+                            row,
+                            row_cr,
+                            Stroke::new(1.0_f32, with_alpha(theme.accent, 135)),
+                            StrokeKind::Inside,
+                        );
+                        tp.rect_stroke(
+                            row.shrink(2.5),
+                            CornerRadius::same((row_r - 2.0).round() as u8),
+                            Stroke::new(0.8_f32, with_alpha(theme.warm, 130)),
+                            StrokeKind::Inside,
+                        );
+                    }
+                    RegionStyle::Classic => {
+                        if !theme.is_glass() {
+                            tp.rect_stroke(
+                                row,
+                                row_cr,
+                                Stroke::new(
+                                    1.0_f32,
+                                    with_alpha(theme.border, if theme.dark { 140 } else { 180 }),
+                                ),
+                                StrokeKind::Inside,
+                            );
+                        }
+                    }
                 }
-                tp.rect_filled(row, CornerRadius::same(13), theme.tab_active);
-                tp.rect_stroke(
-                    row,
-                    CornerRadius::same(13),
-                    Stroke::new(
-                        1.0_f32,
-                        with_alpha(theme.border, if theme.dark { 150 } else { 190 }),
-                    ),
-                    StrokeKind::Inside,
-                );
+                if theme.is_glass() {
+                    paint_glass_rim(&tp, row, row_r, &theme, 0.82);
+                }
             } else if ht > 0.01 {
                 tp.rect_filled(
                     row,
-                    CornerRadius::same(13),
+                    row_cr,
                     with_alpha(theme.tab_hover, (theme.tab_hover.a() as f32 * ht) as u8),
                 );
             }
@@ -1197,11 +1756,17 @@ impl AuraApp {
             } else {
                 with_alpha(theme.text, 215)
             };
+            let title_font = match theme.region {
+                RegionStyle::British | RegionStyle::Chinese => {
+                    serif_for(&theme, if active { 600 } else { 500 }, false)
+                }
+                _ => sans(if active { 600 } else { 500 }),
+            };
             let tg = truncate_galley(
                 ui.ctx(),
                 title,
                 13.6,
-                sans(if active { 600 } else { 500 }),
+                title_font,
                 text_color,
                 row.width() - 24.0 - 24.0 - 26.0 - 8.0,
             );
@@ -1281,24 +1846,37 @@ impl AuraApp {
             let t = ui
                 .ctx()
                 .animate_bool_with_time(id.with("hv"), resp.hovered(), 0.1);
+            let nav_r = if theme.is_glass() { 14.0 } else { 19.0 };
+            let nav_cr = CornerRadius::same(nav_r as u8);
             if active {
-                p.rect_filled(r, CornerRadius::same(11), theme.accent_soft);
+                p.rect_filled(
+                    r,
+                    nav_cr,
+                    if theme.is_glass() {
+                        theme.tab_active
+                    } else {
+                        theme.accent_soft
+                    },
+                );
+                if theme.is_glass() {
+                    paint_glass_rim(&p, r, nav_r, &theme, 0.62);
+                } else if theme.region == RegionStyle::British {
+                    p.rect_stroke(
+                        r,
+                        nav_cr,
+                        Stroke::new(1.0_f32, with_alpha(theme.warm, 120)),
+                        StrokeKind::Inside,
+                    );
+                }
             } else if t > 0.01 {
                 p.rect_filled(
                     r,
-                    CornerRadius::same(11),
+                    nav_cr,
                     with_alpha(
                         theme.tab_hover,
                         (theme.tab_hover.a() as f32 * t).max(0.0) as u8,
                     ),
                 );
-                if !theme.dark {
-                    p.rect_filled(
-                        r,
-                        CornerRadius::same(11),
-                        Color32::from_rgba_unmultiplied(30, 42, 34, (14.0 * t) as u8),
-                    );
-                }
             }
             let col = if active {
                 theme.accent_ink
@@ -1343,36 +1921,58 @@ impl AuraApp {
         let nt_t = ui
             .ctx()
             .animate_bool_with_time(nt_id.with("hv"), nt_resp.hovered(), 0.1);
+        let nt_r = if theme.is_glass() { 14.0 } else { 19.0 };
+        let nt_cr = CornerRadius::same(nt_r as u8);
+        if theme.is_glass() {
+            let base = with_alpha(theme.surface, if theme.dark { 72 } else { 88 });
+            let top = with_alpha(
+                mix(base, Color32::WHITE, if theme.dark { 0.10 } else { 0.22 }),
+                base.a(),
+            );
+            paint_rounded_gradient(&p, nt_rect, nt_r, top, base);
+            paint_glass_rim(&p, nt_rect, nt_r, &theme, 0.45);
+        }
         if nt_t > 0.01 {
             p.rect_filled(
                 nt_rect,
-                CornerRadius::same(12),
+                nt_cr,
                 with_alpha(theme.tab_hover, (theme.tab_hover.a() as f32 * nt_t) as u8),
             );
-            if !theme.dark {
-                p.rect_filled(
-                    nt_rect,
-                    CornerRadius::same(12),
-                    Color32::from_rgba_unmultiplied(30, 42, 34, (16.0 * nt_t) as u8),
-                );
+            if theme.is_glass() {
+                paint_glass_rim(&p, nt_rect, nt_r, &theme, 0.7 * nt_t);
             }
         }
         let circle = Rect::from_center_size(
             Pos2::new(nt_rect.left() + 21.0, nt_rect.center().y),
             Vec2::splat(24.0),
         );
-        p.circle_filled(circle.center(), 12.0, theme.accent_soft);
-        paint_icon(
-            &p,
-            Rect::from_center_size(circle.center(), Vec2::splat(14.0)),
-            "plus",
-            theme.accent_ink,
-        );
+        if theme.is_glass() {
+            p.circle_filled(circle.center(), 12.0, with_alpha(theme.accent, 54));
+            p.circle_stroke(
+                circle.center(),
+                11.5,
+                Stroke::new(1.0_f32, with_alpha(theme.highlight, 150)),
+            );
+            paint_icon(
+                &p,
+                Rect::from_center_size(circle.center(), Vec2::splat(14.0)),
+                "plus",
+                theme.accent,
+            );
+        } else {
+            p.circle_filled(circle.center(), 12.0, theme.accent_soft);
+            paint_icon(
+                &p,
+                Rect::from_center_size(circle.center(), Vec2::splat(14.0)),
+                "plus",
+                theme.accent_ink,
+            );
+        }
         let nt_g = make_galley(
             ui.ctx(),
             "New Tab",
             13.4,
-            sans(500),
+            sans(if theme.is_material() { 600 } else { 500 }),
             with_alpha(theme.text, 220),
             160.0,
             1,
@@ -1423,7 +2023,7 @@ impl AuraApp {
         let p = ui.painter().clone();
         let theme = self.theme.clone();
         let cx = rect.center().x;
-        paint_brand_orb(&p, Pos2::new(cx, rect.top() + 32.0), 12.0);
+        paint_brand_orb(&p, Pos2::new(cx, rect.top() + 32.0), 12.0, &theme);
         // Space orbs.
         let mut y = rect.top() + 66.0;
         let spaces: Vec<(u64, String, u8, bool)> = self
@@ -1525,16 +2125,41 @@ impl AuraApp {
             let r = Rect::from_center_size(Pos2::new(cx, y + 19.0), Vec2::new(42.0, 38.0));
             let id = Id::new(("rail-tab", *tid));
             let resp = ui.interact(r, id, Sense::click());
+            let rail_r = if theme.is_glass() { 14.0 } else { 19.0 };
+            let rail_cr = CornerRadius::same(rail_r as u8);
             if active {
-                p.rect_filled(r, CornerRadius::same(11), theme.tab_active);
-                p.rect_stroke(
-                    r,
-                    CornerRadius::same(11),
-                    Stroke::new(1.0_f32, with_alpha(theme.border, 180)),
-                    StrokeKind::Inside,
-                );
+                p.rect_filled(r, rail_cr, theme.tab_active);
+                if theme.is_glass() {
+                    paint_glass_rim(&p, r, rail_r, &theme, 0.78);
+                } else if matches!(theme.region, RegionStyle::Chinese | RegionStyle::Japanese) {
+                    p.rect_filled(
+                        Rect::from_min_size(
+                            Pos2::new(r.left() + 2.5, r.center().y - 8.0),
+                            Vec2::new(2.4, 16.0),
+                        ),
+                        CornerRadius::same(1),
+                        theme.accent,
+                    );
+                } else if theme.region == RegionStyle::British {
+                    p.rect_stroke(
+                        r,
+                        rail_cr,
+                        Stroke::new(1.0_f32, with_alpha(theme.warm, 140)),
+                        StrokeKind::Inside,
+                    );
+                } else {
+                    p.rect_stroke(
+                        r,
+                        rail_cr,
+                        Stroke::new(
+                            1.0_f32,
+                            with_alpha(theme.border, if theme.dark { 140 } else { 180 }),
+                        ),
+                        StrokeKind::Inside,
+                    );
+                }
             } else if resp.hovered() {
-                p.rect_filled(r, CornerRadius::same(11), theme.tab_hover);
+                p.rect_filled(r, rail_cr, theme.tab_hover);
             }
             let badge = Rect::from_center_size(r.center(), Vec2::splat(24.0));
             if *status == TabStatus::Loading {
@@ -1640,15 +2265,29 @@ impl AuraApp {
         let tab_id = tab.id;
         let loading = tab.status == TabStatus::Loading;
 
+        let glass = theme.is_glass();
+
         // Navigation pill.
         let nav_rect = Rect::from_min_size(Pos2::new(left, y), Vec2::new(126.0, h));
-        paint_soft_shadow(&p, nav_rect, h * 0.5, 0.45, theme.dark);
-        p.rect_filled(nav_rect, CornerRadius::same((h * 0.5) as u8), theme.glass);
-        p.rect_stroke(
+        let nav_r = h * 0.5;
+        let nav_fill = if glass {
+            theme.glass
+        } else {
+            mix(theme.surface, theme.surface2, 0.35)
+        };
+        let nav_border = if glass {
+            with_alpha(theme.highlight, 155)
+        } else {
+            with_alpha(theme.border, 165)
+        };
+        paint_panel(
+            &p,
             nav_rect,
-            CornerRadius::same((h * 0.5) as u8),
-            Stroke::new(1.0_f32, with_alpha(theme.border, 170)),
-            StrokeKind::Inside,
+            nav_r,
+            nav_fill,
+            nav_border,
+            if glass { 0.45 } else { 0.12 },
+            &theme,
         );
         let btn = 36.0;
         let by = nav_rect.center().y - btn * 0.5;
@@ -1714,6 +2353,22 @@ impl AuraApp {
         // Star button.
         let star_rect = Rect::from_min_size(Pos2::new(right - 38.0, y + 3.0), Vec2::splat(38.0));
         let bookmarked = self.browser.is_bookmarked(&tab.url);
+        if glass {
+            let star_bg = if bookmarked {
+                with_alpha(mix(theme.surface, theme.accent_soft, 0.55), 210)
+            } else {
+                with_alpha(theme.surface, if theme.dark { 150 } else { 160 })
+            };
+            paint_panel(
+                &p,
+                star_rect,
+                19.0,
+                star_bg,
+                with_alpha(theme.highlight, 150),
+                0.3,
+                &theme,
+            );
+        }
         let star_enabled = tab.status == TabStatus::Ready
             && is_valid_tab_url(&tab.url)
             && !is_newtab_url(&tab.url);
@@ -1741,47 +2396,81 @@ impl AuraApp {
             Pos2::new(star_rect.left() - 8.0, y + h),
         );
         self.addr_pill_rect = pill;
-        let pill_radius = CornerRadius::same((h * 0.5) as u8);
+        let pill_r = h * 0.5;
+        let pill_radius = CornerRadius::same(pill_r as u8);
         let pointer = ui.input(|i| i.pointer.hover_pos());
         let pill_hover = pointer.map(|pt| pill.contains(pt)).unwrap_or(false);
-        if self.addr_editing {
-            paint_soft_shadow(&p, pill, h * 0.5, 0.8, theme.dark);
+        let editing = self.addr_editing;
+        if glass && editing {
+            style_shadow(&p, pill, pill_r, 0.7, &theme);
         }
-        p.rect_filled(
-            pill,
-            pill_radius,
-            if self.addr_editing {
-                theme.surface
+        let pill_fill = if glass {
+            if editing {
+                with_alpha(
+                    mix(theme.surface, theme.accent_soft, 0.12),
+                    if theme.dark { 222 } else { 230 },
+                )
             } else if pill_hover {
-                mix(theme.glass, theme.surface, 0.5)
+                mix(theme.glass, theme.surface, 0.4)
             } else {
                 theme.glass
-            },
-        );
-        let border_color = if self.addr_editing {
+            }
+        } else if editing {
+            theme.surface
+        } else if pill_hover {
+            mix(
+                mix(theme.surface, theme.surface2, 0.35),
+                theme.accent_soft,
+                0.28,
+            )
+        } else {
+            mix(theme.surface, theme.surface2, 0.42)
+        };
+        if glass {
+            let top = with_alpha(
+                mix(
+                    pill_fill,
+                    Color32::WHITE,
+                    if theme.dark { 0.10 } else { 0.22 },
+                ),
+                pill_fill.a(),
+            );
+            paint_rounded_gradient(&p, pill, pill_r, top, pill_fill);
+        } else {
+            p.rect_filled(pill, pill_radius, pill_fill);
+        }
+        let border_color = if editing {
             theme.accent
         } else if pill_hover {
-            mix(with_alpha(theme.border, 190), theme.accent, 0.35)
+            if glass {
+                mix(with_alpha(theme.highlight, 190), theme.accent, 0.35)
+            } else {
+                mix(with_alpha(theme.border, 190), theme.accent, 0.4)
+            }
+        } else if glass {
+            with_alpha(theme.highlight, 165)
         } else {
-            with_alpha(theme.border, 180)
+            with_alpha(theme.border, 150)
         };
-        if self.addr_editing {
-            p.rect_stroke(
-                pill.expand(2.0),
-                CornerRadius::same((h * 0.5 + 2.0) as u8),
-                Stroke::new(2.0_f32, with_alpha(theme.accent, 42)),
-                StrokeKind::Inside,
-            );
+        if editing && glass {
+            for (grow, alpha) in [(4.5_f32, 22.0_f32), (2.0, 44.0)] {
+                p.rect_stroke(
+                    pill.expand(grow),
+                    CornerRadius::same((pill_r + grow).round() as u8),
+                    Stroke::new(2.0_f32, with_alpha(theme.accent, alpha as u8)),
+                    StrokeKind::Inside,
+                );
+            }
         }
         p.rect_stroke(
             pill,
             pill_radius,
-            Stroke::new(
-                if self.addr_editing { 1.6_f32 } else { 1.0_f32 },
-                border_color,
-            ),
+            Stroke::new(if editing { 1.7_f32 } else { 1.0_f32 }, border_color),
             StrokeKind::Inside,
         );
+        if glass {
+            paint_glass_rim(&p, pill, pill_r, &theme, if editing { 0.95 } else { 0.7 });
+        }
 
         // Security indicator.
         let url_raw = if self.addr_editing {
@@ -1822,16 +2511,24 @@ impl AuraApp {
                     Vec2::new(g.size().x + 22.0, g.size().y + 14.0),
                 );
                 let tp = p.with_clip_rect(ui.ctx().screen_rect());
-                paint_soft_shadow(&tp, tip_rect, 9.0, 0.5, true);
+                let tip_r = if glass { 13.0 } else { 9.0 };
+                style_shadow(&tp, tip_rect, tip_r, 0.55, &theme);
                 tp.rect_filled(
                     tip_rect,
-                    CornerRadius::same(9),
-                    Color32::from_rgb(0x1C, 0x2A, 0x24),
+                    CornerRadius::same(tip_r as u8),
+                    if glass {
+                        with_alpha(theme.text, 232)
+                    } else {
+                        theme.text
+                    },
                 );
+                if glass {
+                    paint_glass_rim(&tp, tip_rect, tip_r, &theme, 0.5);
+                }
                 tp.galley(
                     Pos2::new(tip_rect.left() + 11.0, tip_rect.top() + 7.0),
                     g,
-                    Color32::WHITE,
+                    theme.bg,
                 );
             }
         }
@@ -1840,6 +2537,11 @@ impl AuraApp {
             Pos2::new(pill.left() + 42.0, pill.top() + 2.0),
             Pos2::new(pill.right() - 12.0, pill.bottom() - 2.0),
         );
+        let addr_family = match theme.region {
+            RegionStyle::British | RegionStyle::Chinese => serif_for(&theme, 500, false),
+            _ => sans(500),
+        };
+        let addr_font = FontId::new(14.7, addr_family.clone());
         if self.addr_editing {
             let id = addr_id();
             let mut buf = std::mem::take(&mut self.addr_text);
@@ -1851,11 +2553,11 @@ impl AuraApp {
                 TextEdit::singleline(&mut buf)
                     .id(id)
                     .frame(false)
-                    .font(FontId::new(14.6, sans(500)))
+                    .font(addr_font.clone())
                     .text_color(theme.text)
                     .hint_text(
                         RichText::new("Search or enter an address")
-                            .font(FontId::new(14.6, sans(500)))
+                            .font(addr_font.clone())
                             .color(with_alpha(theme.muted, 180)),
                     )
                     .margin(Margin::symmetric(0, vpad))
@@ -1908,7 +2610,7 @@ impl AuraApp {
                     ui.ctx(),
                     "Search the web or enter an address",
                     14.4,
-                    sans(500),
+                    addr_family.clone(),
                     with_alpha(theme.muted, 185),
                     text_rect.width(),
                     1,
@@ -1936,7 +2638,7 @@ impl AuraApp {
                     ui.ctx(),
                     &display,
                     14.4,
-                    sans(500),
+                    addr_family.clone(),
                     color,
                     text_rect.width(),
                 );
@@ -1968,19 +2670,13 @@ impl AuraApp {
         let p = ui.painter().clone();
         match tab.status {
             TabStatus::Ready if self.browser.tree(tab_id).is_some() => {
+                let card_r = self.theme.card_radius(CARD_RADIUS);
                 if self.suppress_page_build {
                     // One clean frame with the new theme/fonts settles egui's
                     // glyph atlas before we lay out and cache the page again.
                     self.suppress_page_build = false;
                     self.page_cache = None;
-                    let r = CornerRadius::same(CARD_RADIUS as u8);
-                    p.rect_filled(card, r, self.theme.bg);
-                    p.rect_stroke(
-                        card,
-                        r,
-                        Stroke::new(1.0_f32, with_alpha(self.theme.border, 150)),
-                        StrokeKind::Inside,
-                    );
+                    decorative_page_card(&p, card, card_r, &self.theme);
                     ctx.request_repaint();
                     return;
                 }
@@ -1989,6 +2685,8 @@ impl AuraApp {
                         cache.tab_id != tab_id
                             || cache.epoch != self.browser.tree_epoch(tab_id)
                             || cache.dark != self.theme.dark
+                            || cache.style != self.theme.style
+                            || cache.region != self.theme.region
                             || cache.images_version != self.browser.images_version()
                             || cache.viewport != card
                     }
@@ -2017,8 +2715,8 @@ impl AuraApp {
                         self.page_cache = None;
                     }
                 }
-                paint_soft_shadow(&p, card, CARD_RADIUS, 1.0, self.theme.dark);
                 if let Some(cache) = &self.page_cache {
+                    paint_page_shadow(&p, card, card_r, &self.theme);
                     let _ = keyboard_scroll(ui, cache, &mut self.page_state);
                     let old_clip = ui.clip_rect();
                     ui.set_clip_rect(old_clip.intersect(card));
@@ -2035,29 +2733,22 @@ impl AuraApp {
                         card,
                     );
                     ui.set_clip_rect(old_clip);
-                    // Rounded corners + hairline border on top of page content.
-                    mask_rounded_corners_solid(&p, card, CARD_RADIUS, self.theme.canvas);
-                    p.rect_stroke(
-                        card,
-                        CornerRadius::same(CARD_RADIUS as u8),
-                        Stroke::new(1.0_f32, with_alpha(self.theme.border, 150)),
-                        StrokeKind::Inside,
-                    );
+                    // Rounded corners + hairline/specular border on top of
+                    // page content.
+                    mask_rounded_corners_solid(&p, card, card_r, self.theme.canvas);
+                    paint_page_border(&p, card, card_r, &self.theme);
                 } else {
                     self.draw_loading_card(ui, ctx, card, tab_id);
                 }
             }
             TabStatus::Loading | TabStatus::Empty => {
-                paint_soft_shadow(&p, card, CARD_RADIUS, 1.0, self.theme.dark);
                 self.draw_loading_card(ui, ctx, card, tab_id);
             }
             TabStatus::Error => {
-                paint_soft_shadow(&p, card, CARD_RADIUS, 1.0, self.theme.dark);
                 let err = self.browser.active().error.clone();
                 self.draw_error_card(ui, ctx, card, tab_id, err);
             }
             TabStatus::Ready => {
-                paint_soft_shadow(&p, card, CARD_RADIUS, 1.0, self.theme.dark);
                 self.draw_loading_card(ui, ctx, card, tab_id);
             }
         }
@@ -2066,13 +2757,8 @@ impl AuraApp {
     fn draw_loading_card(&self, ui: &mut Ui, ctx: &Context, card: Rect, tab_id: u64) {
         let p = ui.painter().clone();
         let theme = &self.theme;
-        p.rect_filled(card, CornerRadius::same(CARD_RADIUS as u8), theme.bg);
-        p.rect_stroke(
-            card,
-            CornerRadius::same(CARD_RADIUS as u8),
-            Stroke::new(1.0_f32, with_alpha(theme.border, 150)),
-            StrokeKind::Inside,
-        );
+        let card_r = theme.card_radius(CARD_RADIUS);
+        decorative_page_card(&p, card, card_r, theme);
         let label = self
             .browser
             .tab(tab_id)
@@ -2131,13 +2817,8 @@ impl AuraApp {
     ) {
         let p = ui.painter().clone();
         let theme = self.theme.clone();
-        p.rect_filled(card, CornerRadius::same(CARD_RADIUS as u8), theme.bg);
-        p.rect_stroke(
-            card,
-            CornerRadius::same(CARD_RADIUS as u8),
-            Stroke::new(1.0_f32, with_alpha(theme.border, 150)),
-            StrokeKind::Inside,
-        );
+        let card_r = theme.card_radius(CARD_RADIUS);
+        decorative_page_card(&p, card, card_r, &theme);
         let Some(err) = err else { return };
         let (orb_bg, orb_fg, icon) = error_visual(&err.kind, &theme);
         let content_w = (card.width() - 90.0).clamp(280.0, 640.0);
@@ -2146,7 +2827,7 @@ impl AuraApp {
             ctx,
             &err.title,
             40.0,
-            serif(),
+            serif_for(&theme, 500, false),
             theme.text,
             content_w,
             3,
@@ -2266,11 +2947,34 @@ impl AuraApp {
             + btn_h;
         let mut y = card.top() + ((card.height() - total_h) * 0.42).max(22.0);
         let cx = card.center().x;
-        // Icon orb.
-        p.circle_filled(Pos2::new(cx, y + orb_r), orb_r, orb_bg);
+        // Icon orb: flat tonal disc for Material, luminous glass bead for
+        // Liquid Glass.
+        let orb_center = Pos2::new(cx, y + orb_r);
+        if theme.is_glass() {
+            paint_soft_glow(
+                &p,
+                orb_center,
+                orb_r * 2.1,
+                orb_bg,
+                if theme.dark { 88.0 } else { 70.0 },
+            );
+        }
+        p.circle_filled(orb_center, orb_r, orb_bg);
+        if theme.is_glass() {
+            p.circle_filled(
+                Pos2::new(orb_center.x - orb_r * 0.28, orb_center.y - orb_r * 0.34),
+                orb_r * 0.34,
+                with_alpha(Color32::WHITE, 46),
+            );
+            p.circle_stroke(
+                orb_center,
+                orb_r - 1.0,
+                Stroke::new(1.2_f32, with_alpha(theme.highlight, 175)),
+            );
+        }
         paint_icon(
             &p,
-            Rect::from_center_size(Pos2::new(cx, y + orb_r), Vec2::splat(30.0)),
+            Rect::from_center_size(orb_center, Vec2::splat(30.0)),
             icon,
             orb_fg,
         );
@@ -2368,16 +3072,10 @@ impl AuraApp {
         let p = ui.painter().clone();
         let card = self.last_content_rect;
         let max_w = (card.width() * 0.72).max(180.0).min(560.0);
-        let bg = if theme.dark {
-            Color32::from_rgb(0xEC, 0xF3, 0xEE)
-        } else {
-            Color32::from_rgb(0x1B, 0x28, 0x22)
-        };
-        let fg = if theme.dark {
-            Color32::from_rgb(0x14, 0x20, 0x1A)
-        } else {
-            Color32::from_rgb(0xFA, 0xFB, 0xF8)
-        };
+        // Inverse surface: Material snackbar or frosted glass capsule.
+        let bg = theme.text;
+        let fg = theme.bg;
+        let glass = theme.is_glass();
         let mut y = card.bottom() - 24.0;
         for (text, alpha) in toasts.iter().rev().take(3) {
             let a = (alpha.clamp(0.0, 1.0) * 255.0) as u8;
@@ -2397,12 +3095,24 @@ impl AuraApp {
             let h = g.size().y + 18.0;
             let r =
                 Rect::from_min_size(Pos2::new(card.center().x - w * 0.5, y - h), Vec2::new(w, h));
-            paint_soft_shadow(&p, r, h * 0.5, 0.9, true);
-            p.rect_filled(
-                r,
-                CornerRadius::same((h * 0.5).round().clamp(0.0, 255.0) as u8),
-                with_alpha(bg, a),
-            );
+            let toast_r = if glass {
+                h * 0.5
+            } else {
+                10.0_f32.min(h * 0.5)
+            };
+            paint_soft_shadow(&p, r, toast_r, if glass { 0.85 } else { 0.35 }, true);
+            if glass {
+                let base = with_alpha(bg, a);
+                let top = with_alpha(mix(bg, Color32::WHITE, 0.18), a);
+                paint_rounded_gradient(&p, r, toast_r, top, base);
+                paint_glass_rim(&p, r, toast_r, &theme, 0.55 * alpha);
+            } else {
+                p.rect_filled(
+                    r,
+                    CornerRadius::same(toast_r.round().clamp(0.0, 255.0) as u8),
+                    with_alpha(bg, a),
+                );
+            }
             p.galley(Pos2::new(r.center().x, r.top() + 9.0), g, with_alpha(fg, a));
             y -= h + 8.0;
         }
@@ -2449,14 +3159,31 @@ impl AuraApp {
             .show(ctx, |ui| {
                 let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
                 let p = ui.painter().clone();
-                paint_soft_shadow(&p, rect, 16.0, 1.1, theme.dark);
-                p.rect_filled(rect, CornerRadius::same(16), theme.surface);
-                p.rect_stroke(
+                let glass = theme.is_glass();
+                let panel_r = if glass { 20.0 } else { 16.0 };
+                let panel_fill = if glass {
+                    with_alpha(
+                        mix(theme.surface, theme.accent_soft, 0.28),
+                        if theme.dark { 232 } else { 228 },
+                    )
+                } else {
+                    theme.surface
+                };
+                paint_panel(
+                    &p,
                     rect,
-                    CornerRadius::same(16),
-                    Stroke::new(1.0_f32, with_alpha(theme.border, 220)),
-                    StrokeKind::Inside,
+                    panel_r,
+                    panel_fill,
+                    if glass {
+                        with_alpha(theme.highlight, 170)
+                    } else {
+                        with_alpha(theme.border, 220)
+                    },
+                    1.0,
+                    &theme,
                 );
+                let row_r = if glass { 13.0 } else { 10.0 };
+                let row_cr = CornerRadius::same(row_r as u8);
                 for (i, (sid, name, color, count, active)) in spaces.iter().enumerate() {
                     let row = Rect::from_min_size(
                         Pos2::new(rect.left() + pad, rect.top() + pad + i as f32 * row_h),
@@ -2465,7 +3192,15 @@ impl AuraApp {
                     let id = Id::new(("space-row", *sid));
                     let resp = ui.interact(row, id, Sense::click());
                     if resp.hovered() {
-                        p.rect_filled(row, CornerRadius::same(10), theme.surface2);
+                        p.rect_filled(
+                            row,
+                            row_cr,
+                            if glass {
+                                with_alpha(Color32::WHITE, if theme.dark { 30 } else { 96 })
+                            } else {
+                                mix(theme.surface2, theme.accent_soft, 0.25)
+                            },
+                        );
                         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
                     }
                     paint_space_orb(
@@ -2475,11 +3210,17 @@ impl AuraApp {
                         SPACE_COLORS[(*color as usize) % SPACE_COLORS.len()],
                         name,
                     );
+                    let row_font = match theme.region {
+                        RegionStyle::British | RegionStyle::Chinese => {
+                            serif_for(&theme, if *active { 600 } else { 500 }, false)
+                        }
+                        _ => sans(if *active { 600 } else { 500 }),
+                    };
                     let ng = truncate_galley(
                         ui.ctx(),
                         name,
                         14.0,
-                        sans(if *active { 600 } else { 500 }),
+                        row_font,
                         theme.text,
                         row.width() - 128.0,
                     );
@@ -2538,7 +3279,15 @@ impl AuraApp {
                     );
                     let resp = ui.interact(row, Id::new("space-row-add"), Sense::click());
                     if resp.hovered() {
-                        p.rect_filled(row, CornerRadius::same(10), theme.accent_soft);
+                        p.rect_filled(
+                            row,
+                            row_cr,
+                            if glass {
+                                with_alpha(theme.accent, 42)
+                            } else {
+                                theme.accent_soft
+                            },
+                        );
                         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
                     }
                     let circle = Rect::from_center_size(
@@ -2625,14 +3374,31 @@ impl AuraApp {
             .show(ctx, |ui| {
                 let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
                 let p = ui.painter().clone();
-                paint_soft_shadow(&p, rect, 16.0, 1.2, theme.dark);
-                p.rect_filled(rect, CornerRadius::same(16), theme.surface);
-                p.rect_stroke(
+                let glass = theme.is_glass();
+                let panel_r = if glass { 20.0 } else { 16.0 };
+                let panel_fill = if glass {
+                    with_alpha(
+                        mix(theme.surface, theme.accent_soft, 0.20),
+                        if theme.dark { 232 } else { 226 },
+                    )
+                } else {
+                    theme.surface
+                };
+                paint_panel(
+                    &p,
                     rect,
-                    CornerRadius::same(16),
-                    Stroke::new(1.0_f32, with_alpha(theme.border, 220)),
-                    StrokeKind::Inside,
+                    panel_r,
+                    panel_fill,
+                    if glass {
+                        with_alpha(theme.highlight, 170)
+                    } else {
+                        with_alpha(theme.border, 220)
+                    },
+                    1.05,
+                    &theme,
                 );
+                let row_r = if glass { 13.0 } else { 10.0 };
+                let row_cr = CornerRadius::same(row_r as u8);
                 for (i, item) in items.iter().enumerate() {
                     let row = Rect::from_min_size(
                         Pos2::new(rect.left() + pad, rect.top() + pad + i as f32 * row_h),
@@ -2641,7 +3407,15 @@ impl AuraApp {
                     let id = Id::new(("addr-sugg", i, item.kind as u8));
                     let resp = ui.interact(row, id, Sense::click());
                     if resp.hovered() {
-                        p.rect_filled(row, CornerRadius::same(10), theme.surface2);
+                        p.rect_filled(
+                            row,
+                            row_cr,
+                            if glass {
+                                with_alpha(Color32::WHITE, if theme.dark { 30 } else { 96 })
+                            } else {
+                                mix(theme.surface2, theme.accent_soft, 0.25)
+                            },
+                        );
                         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
                     }
                     let (icon, tint) = match item.kind {
@@ -2872,8 +3646,10 @@ impl eframe::App for AuraApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         self.browser.poll();
         let dark = self.browser.settings.theme == "dark";
-        if dark != self.theme.dark {
-            self.theme = ChromeTheme::new(&self.browser.theme_tokens(), dark);
+        let style = UiStyle::parse(&self.browser.settings.ui_style);
+        let region = RegionStyle::parse(&self.browser.settings.region);
+        if dark != self.theme.dark || style != self.theme.style || region != self.theme.region {
+            self.theme = ChromeTheme::new_styled(&self.browser.theme_tokens(), dark, style, region);
             apply_style(ctx, &self.theme);
             self.page_cache = None;
             self.suppress_page_build = true;
@@ -2889,22 +3665,7 @@ impl eframe::App for AuraApp {
                 let full = ui.max_rect();
                 self.last_full_rect = full;
                 let bg = ui.painter().clone();
-                bg.rect_filled(full, 0.0, self.theme.canvas);
-                // Soft ambient glow in the top-right of the canvas.
-                paint_soft_blob(
-                    &bg,
-                    Pos2::new(full.right() - 30.0, full.top() + 10.0),
-                    360.0,
-                    self.theme.warm,
-                    if self.theme.dark { 20.0 } else { 46.0 },
-                );
-                paint_soft_blob(
-                    &bg,
-                    Pos2::new(full.left() + 360.0, full.bottom() + 40.0),
-                    380.0,
-                    self.theme.accent,
-                    if self.theme.dark { 20.0 } else { 28.0 },
-                );
+                paint_canvas_backdrop(&bg, full, &self.theme);
                 self.draw_sidebar(ui, full);
                 let sidebar_w = if self.browser.settings.sidebar_collapsed {
                     RAIL_W

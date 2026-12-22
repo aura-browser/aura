@@ -72,7 +72,7 @@ IPv4 被归类为私有/本地/保留的网段：`0.0.0.0/8`、`10/8`、`100.64/
 
 - **动作队列**：每个动作携带来源标签与来源 generation。`Navigate`/`Open`/`Back` 在来源页存在时处理；`SetTitle`/存储/fetch 要求 generation 与当前一致（页面已经跳走或重载后，旧动作自动失效）；`Toast`/`Internal` 还要求来源页是内置页。队列上限 1024，`settle` 有轮次上限，避免脚本制造无限动作/渲染循环（画面错误/超时仍会被捕获）。
 - **标签页标题**：清理控制字符、折叠空白、截断 200 字符；URL 进入历史/书签/存储前校验协议与长度；站点存储按 origin 隔离。
-- **会话恢复输入**：`state.json` 的解析结果通过 `restore_state` 清洗：只接受 `http/https` 或已知 `aura://` URL；丢弃非法/重复 ID；修复 Space/标签关系；过滤 `file:`/`javascript:` 历史与书签；丢弃非法 origin 的存储；限制所有数量与字节；主题白名单。`malicious_state_file_is_sanitized` 与 `corrupt_state_file_is_ignored_safely` 测试覆盖。
+- **会话恢复输入**：`state.json` 的解析结果通过 `restore_state` 清洗：只接受 `http/https` 或已知 `aura://` URL；丢弃非法/重复 ID；修复 Space/标签关系；过滤 `file:`/`javascript:` 历史与书签；丢弃非法 origin 的存储；限制所有数量与字节；主题与界面风格/地域/天气白名单。`malicious_state_file_is_sanitized` 与 `corrupt_state_file_is_ignored_safely` 测试覆盖。
 - **状态文件 I/O**：大小上限 32 MiB；写入先写同目录临时文件并 `sync_all`，再 `rename` 原子替换；Unix 权限 0700/0600；路径固定为 `<data-dir>/state.json`（`--data-dir` 由本机用户提供）。
 
 ## 5. 构建与依赖

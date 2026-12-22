@@ -91,7 +91,7 @@ Aura 由 **三个独立组件仓库** 与 **一个组合仓库（umbrella）** �
 
 ## 5. 桌面外壳（本仓库 `crates/aura-ui`）
 
-- **主题/样式**：`ChromeTheme` / `LayoutTheme` 由 `aura-aui` 的 `ThemeTokens` 生成；`apply_style` 映射到 egui `Visuals`。主题切换时引擎更新所有 VM 的 `theme` 并重渲染，外壳在下一帧重建主题与样式并跳过一次页面布局重建，等字体/主题稳定后再构建缓存（避免 egui 字形图集失效）。
+- **主题/样式**：`ChromeTheme::new_styled` / `LayoutTheme::new_styled` 由 `ThemeTokens::for_style(theme, UiStyle, RegionStyle)` 生成；`UiStyle` 支持 Material 3 与 Liquid Glass，`RegionStyle` 支持 Classic / 新中式 / 和風 / British。外壳的 `paint_canvas_backdrop`、`paint_brand_orb`、`paint_panel` 与渲染器的 `motifs.rs`（`paint_glass_rim`、`paint_rounded_gradient`、`paint_soft_glow`、`paint_watermark`）共同实现材质、圆角、高光与地域纹样；`apply_style` 同步映射 egui `Visuals`。主题/设计语言/地域切换时引擎更新所有 VM 的 `theme` 并重渲染，外壳重建 `ChromeTheme` 并跳过一次页面布局重建，等字体/主题稳定后再构建缓存（避免 egui 字形图集失效）。
 - **主区域**：`CentralPanel` 填充；画布底色 + 两个柔和径向光晕；286 px 侧栏或 64 px 折叠 rail 独立绘制渐变/细边框；主区 = 胶囊工具栏（返回/前进/刷新 + 地址胶囊 + 星标）+ 圆角页面卡片（柔和阴影、1px 边框、裁剪与圆角遮罩）。
 - **页面缓存**：`PageCache { tab_id, epoch, dark, images_version, viewport, tree, layout }`；任一键变化才通过 `build_page_cache(ctx, &mut PageHost, ...)` 重新布局。`PageHost` 将 `lookup_image/image_state/invoke_callback/activate_link` 转给 `Browser`。
 - **交互**：`draw_page` 的点击/输入/切换通过 widget id 回调 `invoke_callback_by_id`，总能命中最新树；滚动偏移按滚动节点 id 存在 `PageState`；`TextField` 用 egui 原生编辑控件（IME/选择/密码模式），Enter 保持焦点。图片经 `ImageEntry::Loaded(Arc<DecodedImage>)` 的共享 RGBA 上传纹理（最近 72 个，`cover`/`contain`/`fill` + 圆角）。
@@ -99,7 +99,7 @@ Aura 由 **三个独立组件仓库** 与 **一个组合仓库（umbrella）** �
 - **地址栏**：非编辑态隐藏 `http(s)://` 前缀但内置页显示完整 `aura://...`，安全图标区分 `aura://`/HTTPS/HTTP；点击/`Ctrl+L`/`Ctrl+K` 进入编辑并全选，输入时在下方 `Area` 显示书签/历史建议（最多 6 条）与搜索/打开行；点击建议可直接导航，Enter 提交，Esc 取消。
 - **Space 弹窗 / Toast**：`Area` 前景层；Space 行（颜色/名称/标签数/勾选）与 New space（最多 12 个 Space）；Toast 底部居中、淡入淡出、最多 3 条。
 - **重绘调度**：仅在忙碌、图片版本变化、toast、Spinner 或下一个定时器到期时 `request_repaint_after`，否则空闲不重绘。
-- **字体/图标**：捆绑 Plus Jakarta Sans 5 字重 + Instrument Serif（`repos/aui/assets/fonts/`），系统 CJK 回退；41 个 24×24 手绘矢量图标（`repos/aui/crates/aura-aui-render/src/icons.rs`），无图标字体/网络资源。
+- **字体/图标**：捆绑 Plus Jakarta Sans 5 字重 + Instrument Serif + Liberation Serif（英国地域衬线，均 SIL OFL 1.1，`repos/aui/assets/fonts/`），系统 CJK 回退；41 个 24×24 手绘矢量图标（`repos/aui/crates/aura-aui-render/src/icons.rs`），无图标字体/网络资源。
 
 ## 6. 演示站点与示例
 
@@ -112,9 +112,9 @@ Aura 由 **三个独立组件仓库** 与 **一个组合仓库（umbrella）** �
 每个仓库独立测试，组合仓库再测站点与示例：
 
 ```bash
-(cd repos/aui && cargo test)       # 24
-(cd repos/logic && cargo test)     # 33
-(cd repos/browser && cargo test)   # 45
+(cd repos/aui && cargo test)       # 26
+(cd repos/logic && cargo test)     # 34
+(cd repos/browser && cargo test)   # 46
 cargo test --workspace             # 2（demo 站点 4 页 + 3 个示例编译/加载/渲染）
 ```
 
