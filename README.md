@@ -34,6 +34,7 @@
 - [仓库组成](#仓库组成)
 - [亮点](#亮点)
 - [设计语言与氛围](#设计语言与氛围)
+- [发布版本（Windows x64 / macOS arm64）](#发布版本windows-x64--macos-arm64)
 - [快速开始](#快速开始)
 - [演示站点 The Garden](#演示站点-the-garden)
 - [AuraUI 语言](#auraui-语言)
@@ -142,6 +143,23 @@ Aura 被拆分为 **3 个独立组件仓库**（各自可独立构建与测试�
 | ![Vintage rail](docs/screenshots/vintage-rail.png) | ![Vintage space popup](docs/screenshots/vintage-space-popup.png) |
 | Vintage 1999 · 页内查找 | Vintage 1999 · 私有会话 |
 | ![Vintage find in page](docs/screenshots/vintage-find.png) | ![Vintage private session](docs/screenshots/vintage-private.png) |
+
+---
+
+## 发布版本（Windows x64 / macOS arm64）
+
+目前**只提供以下两个桌面平台的 Release 构建**（由 GitHub Actions 在原生 Windows x64 与 Apple Silicon macOS runner 上构建）：
+
+| 平台 | 架构 | 资产 |
+| --- | --- | --- |
+| Windows 10/11 | x64 | `aura-0.1.0-windows-x64.zip`（便携版，解压运行 `aura.exe`） |
+| macOS 11+ | Apple Silicon / arm64 | `aura-0.1.0-macos-arm64.dmg`（或 `.zip`，`Aura.app`） |
+
+- 下载与安装说明：[docs/release.md](docs/release.md)
+- 最新发布页：<https://github.com/aura-browser/aura/releases/latest>
+- 当前 `v0.1.0` 校验文件随 Release 提供（`checksums-windows-x64.txt`、`checksums-macos-arm64.txt`）。
+- **暂不支持**：Linux、Windows ARM64、Intel（x86_64）macOS、Windows 安装器（MSI/NSIS）。
+- **签名状态**：Windows 构建尚未 Authenticode 签名（SmartScreen 可能提示，请核对 SHA-256 后选择「仍要运行」）；macOS 构建为 ad-hoc 签名、未做 Developer ID 签名与 Apple 公证，首次需右键「打开」或移除 quarantine 属性。
 
 ---
 
@@ -531,6 +549,7 @@ cargo test --workspace
 - [docs/architecture.md](docs/architecture.md) — 三仓库组合方式、端到端管线、外壳实现
 - [docs/security.md](docs/security.md) — 信任边界、威胁与缓解、测试索引、已知限制
 - [docs/enterprise.md](docs/enterprise.md) — 企业策略文件、强制执行位置、混合内容/重定向安全、隐私与验证
+- [docs/release.md](docs/release.md) — 发布平台、安装与校验、GitHub Actions 发布流水线与已知限制
 
 ---
 
