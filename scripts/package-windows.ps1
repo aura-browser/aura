@@ -14,6 +14,10 @@ $peOffset = [BitConverter]::ToInt32($bytes, 0x3c)
 if ($bytes[$peOffset] -ne 0x50 -or $bytes[$peOffset + 1] -ne 0x45) { throw "$Bin is not a PE executable" }
 $machine = [BitConverter]::ToUInt16($bytes, $peOffset + 4)
 if ($machine -ne 0x8664) { throw ("$Bin is not x86-64 (machine=0x{0:X4})" -f $machine) }
+$optMagic = [BitConverter]::ToUInt16($bytes, $peOffset + 24)
+if ($optMagic -ne 0x20b) { throw ("expected PE32+ optional header, got 0x{0:X4}" -f $optMagic) }
+$subsystem = [BitConverter]::ToUInt16($bytes, $peOffset + 24 + 68)
+if ($subsystem -ne 2) { throw "expected Windows GUI subsystem (2) so no console flashes, got $subsystem" }
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $stageName = "Aura-$Version-windows-x64"

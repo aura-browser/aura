@@ -72,11 +72,12 @@ jobs:
         run: |
           $version = $env:RELEASE_TAG.TrimStart("v")
           $exe = "dist\Aura-$version-windows-x64\aura.exe"
-          $out = & $exe --version
-          $code = $LASTEXITCODE
-          $out | ForEach-Object { Write-Host $_ }
-          if ($code -ne 0) { throw "aura.exe --version failed with exit $code" }
-          if (-not (($out -join "`n") -match "aura $version")) { throw "unexpected version output: $($out -join ' | ')" }
+          $verFile = Join-Path $env:RUNNER_TEMP "aura-version.txt"
+          $proc = Start-Process -FilePath $exe -ArgumentList "--version" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $verFile
+          $out = Get-Content $verFile -Raw
+          Write-Host $out
+          if ($proc.ExitCode -ne 0) { throw "aura.exe --version failed with exit $($proc.ExitCode)" }
+          if ($out.Trim() -ne "aura $version") { throw "unexpected version output: $out" }
           Get-ChildItem "dist\Aura-$version-windows-x64" | Format-Table Name, Length
       - uses: actions/upload-artifact@v4
         with:

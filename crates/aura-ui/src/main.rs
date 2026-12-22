@@ -1,5 +1,6 @@
 //! Aura — a calm, Arc-inspired browser for the typed AuraUI web.
 //! Runs TypeLua (type-erased to Lua 5.4 in-process) inside a sandboxed VM.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod ambient;
 mod app;
@@ -148,7 +149,27 @@ fn app_icon() -> egui::IconData {
     }
 }
 
+/// Release builds on Windows use the GUI subsystem so no console window
+/// flashes behind the browser. Attach to the parent terminal when present so
+/// `--help`, `--version` and argument errors still print when run from a shell.
+#[cfg(all(windows, not(debug_assertions)))]
+fn attach_parent_console() {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn AttachConsole(process_id: u32) -> i32;
+    }
+    const ATTACH_PARENT_PROCESS: u32 = 0xFFFF_FFFF;
+    // Failure (no parent console, e.g. launched from Explorer) is fine.
+    unsafe {
+        AttachConsole(ATTACH_PARENT_PROCESS);
+    }
+}
+
+#[cfg(not(all(windows, not(debug_assertions))))]
+fn attach_parent_console() {}
+
 fn main() {
+    attach_parent_console();
     let cli = match parse_args(std::env::args().skip(1)) {
         Ok(Some(c)) => c,
         Ok(None) => return,
