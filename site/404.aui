@@ -1,0 +1,20 @@
+Page(title: "Lost in the garden", maxWidth: 760, padding: 44, gap: 18, scroll: true, align: center) {
+  Card(padding: 18, radius: 400, gradient: @({ theme.accentSoft, theme.sky }), shadow: "none", gap: 0) {
+    Icon(name: "compass", size: 34, color: @(theme.accent))
+  }
+  Text("This path has grown over.", family: serif, size: 52, color: @(theme.text), align: "center")
+  Text("The page you were looking for isn't in this corner of the garden. It may have been moved, or it may never have been planted.", size: 15.5, color: @(theme.muted), align: "center", lineHeight: 1.6)
+  Row(gap: 10, align: center) {
+    Button("Back to the Garden", icon: "home", variant: "primary", onTap: goHome)
+    Button("Read field notes", icon: "edit", variant: "secondary", onTap: goNotes)
+  }
+  Row(gap: 8, align: center) {
+    Badge(text: "404", background: @(theme.surface2), color: @(theme.muted), size: 11)
+    Badge(text: "application/aui", background: @(theme.surface2), color: @(theme.muted), size: 11)
+  }
+}
+
+script {
+  function goHome(): void browser.navigate("/") end
+  function goNotes(): void browser.navigate("/notes") end
+}

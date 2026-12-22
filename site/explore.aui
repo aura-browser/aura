@@ -1,0 +1,182 @@
+Page(title: "Plant Explorer — The Garden", maxWidth: 1040, padding: 34, gap: 20, scroll: true) {
+  Row(width: fill, align: center, justify: spaceBetween) {
+    Row(gap: 10, align: center) {
+      Card(padding: 8, radius: 11, gradient: @({ "#2F6F5B", "#5AA589" }), shadow: "none", gap: 0) {
+        Icon(name: "leaf", size: 17, color: "#FFFFFF")
+      }
+      Text("The Garden", family: serif, size: 26, color: @(theme.text))
+    }
+    Row(gap: 6, align: center) {
+      Chip("Home", icon: "home", onTap: goHome)
+      Chip("Field Notes", icon: "edit", onTap: goNotes)
+      Chip("Explore", icon: "leaf", active: true)
+    }
+  }
+
+  Column(gap: 8) {
+    Badge(text: "PLANT EXPLORER · FETCH + JSON", background: @(theme.accentSoft), color: @(theme.accentInk), size: 10)
+    Text("Find a plant that fits.", family: serif, size: 50, color: @(theme.text))
+    Text("A small nursery catalogue fetched at runtime from /api/plants.json, decoded with json.decode and filtered as you type — all in TypeLua.", size: 14.5, color: @(theme.muted), lineHeight: 1.55)
+  }
+
+  Row(width: fill, gap: 10, align: center) {
+    Expanded {
+      Card(width: fill, padding: 8, radius: 18, background: @(theme.surface), border: @(theme.border), shadow: "soft", gap: 0) {
+        TextField(value: @(query), icon: "search", placeholder: "Search by name, Latin name or habit", size: 15.5, onChange: setQuery, onSubmit: noop)
+      }
+    }
+    Chip("All", icon: "layers", active: @(mode == 0), onTap: @(function() setMode(0) end))
+    Chip("Sun", icon: "sun", active: @(mode == 1), onTap: @(function() setMode(1) end))
+    Chip("Shade", icon: "leaf", active: @(mode == 2), onTap: @(function() setMode(2) end))
+  }
+
+  If(when: @(phase == "loading")) {
+    Card(width: fill, padding: 26, radius: 20, background: @(theme.surface), border: @(theme.border), shadow: "soft", gap: 12) {
+      Row(gap: 14, align: center) {
+        Spinner(size: 24, color: @(theme.accent))
+        Column(gap: 2) {
+          Text("Wandering out to the nursery…", size: 15, weight: 600, color: @(theme.text))
+          Text("Fetching the catalogue and decoding JSON", size: 12.5, color: @(theme.muted))
+        }
+      }
+    }
+  }
+
+  If(when: @(phase == "error")) {
+    Card(width: fill, padding: 26, radius: 20, gap: 10, background: @(theme.surface), border: @(theme.border), shadow: "soft") {
+      Row(gap: 12, align: center) {
+        Card(padding: 10, radius: 12, background: @(theme.surface2), border: "#00000000", shadow: "none", gap: 0) {
+          Icon(name: "alert", size: 20, color: @(theme.warm))
+        }
+        Column(gap: 2) {
+          Text("The catalogue didn't arrive", size: 17, weight: 700, color: @(theme.text))
+          Text(@(errorText), size: 13.5, color: @(theme.muted))
+        }
+      }
+      Row {
+        Button("Try again", icon: "reload", variant: "secondary", onTap: fetchPlants)
+      }
+    }
+  }
+
+  If(when: @(phase == "done")) {
+    Row(width: fill, align: center, justify: spaceBetween) {
+      Text("Showing ${tostring(shown())} of ${tostring(total())} plants", size: 13.5, weight: 500, color: @(theme.muted))
+      Text("GET /api/plants.json", size: 12, color: @(theme.muted))
+    }
+
+    If(when: @(#visiblePlants() == 0)) {
+      Card(width: fill, padding: 30, radius: 20, background: @(theme.surface), border: @(theme.border), shadow: "soft", gap: 8) {
+        Column(align: center, gap: 8) {
+          Card(padding: 13, radius: 400, background: @(theme.accentSoft), border: "#00000000", shadow: "none", gap: 0) {
+            Icon(name: "leaf", size: 24, color: @(theme.accent))
+          }
+          Text("No plants match that search", size: 19, weight: 700, color: @(theme.text))
+          Text("Try a broader word, or clear the filters to see the whole bed.", size: 13.5, color: @(theme.muted), align: "center")
+          Button("Clear filters", icon: "x", variant: "soft", size: "sm", onTap: clearFilters)
+        }
+      }
+    }
+
+    Wrap(gap: 18, runGap: 18) {
+      ForEach(items: @(visiblePlants()), as: "p") {
+        Card(width: 304, padding: 10, radius: 22, gap: 0, background: @(theme.surface), border: @(theme.border), shadow: "soft") {
+          Image(src: @(p.image), width: "fill", height: 162, fit: "cover", radius: 14, alt: @(p.name))
+          Column(padding: 8, gap: 8) {
+            Row(width: fill, gap: 8, align: center, justify: spaceBetween) {
+              Expanded {
+                Text(@(p.name), size: 17, weight: 700, color: @(theme.text), maxLines: 1)
+              }
+              Badge(text: @(p.light), background: @(theme.accentSoft), color: @(theme.accentInk), size: 10)
+            }
+            Text(@(p.latin), size: 12.5, italic: true, color: @(theme.muted), maxLines: 1)
+            Text(@(p.blurb), size: 13.2, color: @(theme.muted), lineHeight: 1.5)
+            Row(gap: 6, align: center) {
+              Icon(name: "leaf", size: 13, color: @(theme.accent))
+              Text(@("Water · " .. tostring(p.water)), size: 12, weight: 600, color: @(theme.accentInk))
+            }
+            Wrap(gap: 6, runGap: 6) {
+              ForEach(items: @(p.tags), as: "tag") {
+                Badge(text: @(tag), background: @(theme.surface2), color: @(theme.muted), size: 10)
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+script {
+  local phase: string = "loading"
+  local errorText: string = ""
+  local plants: any = {}
+  local query: string = ""
+  local mode: integer = 0
+
+  function fetchPlants(): void
+    phase = "loading"
+    errorText = ""
+    browser.fetch("/api/plants.json", function(res)
+      if res.ok then
+        local ok, data = pcall(json.decode, res.body)
+        if ok and data ~= nil then
+          plants = data
+          phase = "done"
+        else
+          phase = "error"
+          errorText = "The nursery catalogue wasn't valid JSON."
+        end
+      else
+        phase = "error"
+        errorText = tostring(res.error or ("The server replied with HTTP " .. tostring(res.status)))
+      end
+    end)
+  end
+
+  function onLoad(): void
+    fetchPlants()
+  end
+
+  function setQuery(v: string): void
+    query = v
+  end
+
+  function noop(): void end
+
+  function setMode(m: integer): void
+    mode = m
+  end
+
+  function clearFilters(): void
+    query = ""
+    mode = 0
+  end
+
+  function visiblePlants(): any
+    local out: any = {}
+    local needle: string = string.lower(string.match(query, "^%s*(.-)%s*$") or "")
+    for i = 1, #plants do
+      local p: any = plants[i]
+      local hay: string = string.lower(tostring(p.name) .. " " .. tostring(p.latin) .. " " .. tostring(p.blurb) .. " " .. tostring(p.light))
+      local matches: boolean = needle == "" or string.find(hay, needle, 1, true) ~= nil
+      local light: string = tostring(p.light)
+      local modeOk: boolean = mode == 0 or (mode == 1 and string.find(light, "Full sun", 1, true) ~= nil) or (mode == 2 and string.find(light, "Shade", 1, true) ~= nil)
+      if matches and modeOk then
+        table.insert(out, p)
+      end
+    end
+    return out
+  end
+
+  function total(): integer
+    return #plants
+  end
+
+  function shown(): integer
+    return #visiblePlants()
+  end
+
+  function goHome(): void browser.navigate("/") end
+  function goNotes(): void browser.navigate("/notes") end
+}

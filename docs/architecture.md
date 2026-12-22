@@ -1,0 +1,121 @@
+# 架构
+
+Aura 由 **三个独立组件仓库** 与 **一个组合仓库（umbrella）** 组成，上游 TypeLua 仍是独立仓库（只新增一个桥接命令）。没有 V8/QuickJS/WebKit/Chromium 代码，没有 HTML 解析器或 CSS 引擎，也不支持 JavaScript。
+
+```text
+                       ┌────────────────────────── 本组合仓库 (umbrella) ──────────────────────────┐
+                       │  crates/aura-ui  (bin: aura)        crates/aura-demo (服务器)            │
+                       │  Arc 风格外壳 · 地址栏建议 · 主题     /api/* + site/ 静态 AuraUI           │
+                       │  PageHost: impl AuiHost ──┐         scripts/make_site_art.py             │
+                       └───────────────────────────┼──────────────────────────────────────────────┘
+                                                   │ AuiHost 契约（图片/回调/链接）
+        ┌──────────────────────────────────────────┼──────────────────────────────────────────┐
+        │  repos/aui — AuraUI 渲染引擎              ▼                                          │
+        │  crates/aura-aui        语法前端: AST/解析/代码生成/组件 schema/主题令牌/Widget 类型     │
+        │  crates/aura-aui-render 约束布局 · egui 绘制与交互 · 滚动/文本编辑/图片纹理 · 图标/字体  │
+        └─────────────────────────────────────────────────────────────────────────────────────┘
+                 ▲ 依赖 aura-aui                                ▲ 依赖 aura-aui
+        ┌────────┴───────────────────────────┐    ┌─────────────┴───────────────────────────────┐
+        │  repos/logic — TypeLua 逻辑引擎     │    │  repos/browser — 浏览器引擎与网络层          │
+        │  crates/aura-tlua   FFI → Go 桥     │    │  crates/aura-browser  状态机/动作队列/线程池  │
+        │  crates/aura-logic  TypeLua→Lua、   │───▶│                       内置 aura:// 页面/持久化│
+        │                     Lua 5.4 沙箱、   │    │  crates/aura-net      HTTP(S)/DNS 固定/CORS/ │
+        │                     Widget 校验、    │    │                       SSRF/Cookie/图片解码    │
+        │                     HostAction 队列  │    └──────────────────────────────────────────────┘
+        └────────┬───────────────────────────┘
+                 │ vendor/tlua/libtlua.a（静态链接）
+        ┌────────▼───────────────────────────┐
+        │  repos/TypeLua — 上游 TypeLua 仓库  │
+        │  cmd/aura-tlua-bridge/main.go      │
+        └────────────────────────────────────┘
+```
+
+各仓库的详细文档：
+
+- [repos/aui/README.md](../repos/aui/README.md) 与 [repos/aui/docs/aui-language.md](../repos/aui/docs/aui-language.md)
+- [repos/logic/README.md](../repos/logic/README.md) 与 [repos/logic/docs/scripting.md](../repos/logic/docs/scripting.md)
+- [repos/browser/README.md](../repos/browser/README.md) 与 [repos/browser/docs/architecture.md](../repos/browser/docs/architecture.md)
+
+## 1. 仓库边界与依赖方向
+
+- **`repos/aui`** 不依赖浏览器或脚本引擎。`aura-aui-render` 只通过 `AuiHost` trait 与宿主交互：
+
+  ```rust
+  pub trait AuiHost {
+      fn lookup_image(&mut self, src: &str) -> ImageInfo;
+      fn image_state(&mut self, key: &str) -> HostImage;
+      fn invoke_callback(&mut self, widget_id: u64, prop: &str, args: &[CallbackArg], gesture: bool) -> bool;
+      fn activate_link(&mut self, href: &str, new_tab: bool) -> bool;
+  }
+  ```
+
+  因此它可以被任何宿主嵌入（组合仓库的外壳、测试、其他应用）。
+
+- **`repos/logic`** 依赖 `aui` 的 `aura-aui`（前端 + Widget 契约 + 主题令牌），不依赖浏览器引擎、网络或 egui。它产出经过校验的 `WidgetNode` 树与 `HostAction` 副作用队列。TypeLua 编译器通过 `aura-tlua` 进程内 FFI 调用静态链接的 Go c-archive；Go 桥本身提交在 TypeLua 仓库的 `cmd/aura-tlua-bridge`。
+
+- **`repos/browser`** 依赖 `aui`（`WidgetNode` 类型）与 `logic`（`PageRuntime`、`HostAction`），不依赖 UI 外壳。它负责浏览器状态、网络、线程池、内置页面与持久化；渲染与交互完全交给外部宿主。
+
+- **组合仓库** 只包含 `crates/aura-ui`（Arc 风格外壳 + `impl AuiHost for PageHost`）与 `crates/aura-demo`（演示服务器），以及 `site/`、`examples/`、`scripts/`、文档与 `repos/*` submodules。根 `Cargo.toml` 的 `exclude = ["repos"]` 让三个组件仓库保持各自独立的 workspace 与 `Cargo.lock`，同时以 path dependency 被组合构建读取。
+
+依赖关系是单向的：`aui ← logic ← browser ← aura-ui`；`TypeLua` 只被 `logic` 的构建脚本读取并静态链接。
+
+## 2. 编译管线（AuraUI → TypeLua → Lua）
+
+1. **AuraUI 前端**（`aura-aui`）：
+   - 递归下降解析 `.aui`：参数（位置/命名）、字面量（字符串/插值/原始三引号/数字/颜色/标识符/列表/`@(expr)`）、组件（29 个）与 `If`/`ForEach`、`script { ... }`；Lua 片段用词法感知的平衡扫描器截取。
+   - 降级为单个 TypeLua chunk：`__aui_render()` 通过 `__aui_node(tag, props, children)` 构造树，保留 `line_map`（生成 Lua 行 → `.aui` 行）。
+   - 静态结构校验：根必须是 `Page`、组件/属性是否存在、重复属性、叶子组件不能有子项、`Positioned`/`Expanded` 位置等。
+2. **TypeLua 编译器**（`aura-tlua` → `repos/TypeLua`）：通过 C ABI 调用 Go 桥；桥注入 `browser`/`theme`/`json`/`__aui_node` 环境声明（`aura.d.tl`），执行 `LoadSources` → 类型检查 → 类型擦除 → 输出 Lua 5.4。诊断（`TLxxxx`）按 `line_map` 映射回 `.aui` 行号。Rust 侧按内容哈希做有界缓存（96 条）。
+3. **逻辑引擎**（`aura-logic::compile_document`）合并前端与 TypeLua 诊断，返回 `CompiledPage { lua, tlua_source }` 或 `PageDiag`。
+
+## 3. 沙箱 VM 与 Widget 校验（`aura-logic`）
+
+- 每个页面一个 `PageRuntime`：独立 Lua 5.4（`mlua` vendored），`Lua::new_with(STRING | TABLE | MATH | UTF8 | COROUTINE)`，48 MiB 内存上限。
+- 删除 `io/os/debug/package`、`load/loadfile/dofile/require/collectgarbage/string.dump`；`print` 静默。
+- 所有入口（加载/onLoad/渲染/回调/定时器/fetch 回调）使用墙钟预算，指令 hook + 协程 hook + `pcall`/`xpcall`/`coroutine.resume`/`coroutine.wrap` 包装层阻止预算错误被吞掉（含 `__close` 元方法绕过）。
+- 脚本的写操作只进入 `HostAction` 队列；`browser.internal.*` 仅对内置页安装。
+- Lua 返回的树在 Rust 侧逐节点校验并转换为 `aura_aui::widget::WidgetNode`：属性名/类型/范围/枚举/图标白名单/颜色、节点数 ≤ 5000、深度 ≤ 48、单节点子项 ≤ 2000、总文本 ≤ 700 KB；函数属性注册为不透明 `CallbackRef`，失败渲染会回滚新回调。
+
+安全细节与绕过测试索引见 [docs/security.md](security.md)。
+
+## 4. 浏览器引擎与网络层（`aura-browser`、`aura-net`）
+
+- **状态模型**：`Browser` 持有 Space（各自标签列表与激活标签）、Tab（标题/URL/状态/每标签导航栈 ≤200）、全局历史（≤2000）、书签（≤1000）、按 origin 隔离的站点存储（≤100 个 origin，每 origin ≤128 键 / 256 KiB）、设置与内存中的网络会话。每个标签最多一个活跃 `PageRuntime`。
+- **加载管道**：`navigate` → 递增 `generation` 使旧请求/回调失效 → 内置页同步编译渲染，远程页交给 6 线程有界工作池 → 仅接受 `application/aui`（UTF-8，≤2 MiB）→ `compile_document` → `PageRuntime` 执行 + 渲染 → `Ready` 或可恢复错误页。
+- **动作队列**：脚本产生的 `HostAction` 标记来源标签/`generation`，由 `settle()` 在 Lua 返回后应用（导航/打开标签/后退/标题/fetch/存储/toast/内部管理动作）；陈旧动作被丢弃；弹窗需用户手势回调。
+- **图片**：工作线程抓取并解码，按 URL 缓存（≤48 项、RGBA 总量 ≤96 MiB、`images_version` 驱动重新布局）；渲染器经 `AuiHost` 取得像素。
+- **网络策略**：仅 `http/https`、逐跳重定向校验、DNS 解析后校验并 `resolve_to_addrs` 固定、禁用系统代理、公网来源禁止访问私有/回环/链路本地等网段、CORS 全流程、跨源不带 Cookie、Cookie 仅内存、硬性响应上限与图片解码限制。
+- **持久化**：`state.json` 读取白名单清洗，写入用临时文件 + `sync_all` + `rename` 原子替换（0700/0600）；`--private` 完全不触碰磁盘。
+
+细节见 [repos/browser/docs/architecture.md](../repos/browser/docs/architecture.md)。
+
+## 5. 桌面外壳（本仓库 `crates/aura-ui`）
+
+- **主题/样式**：`ChromeTheme` / `LayoutTheme` 由 `aura-aui` 的 `ThemeTokens` 生成；`apply_style` 映射到 egui `Visuals`。主题切换时引擎更新所有 VM 的 `theme` 并重渲染，外壳在下一帧重建主题与样式并跳过一次页面布局重建，等字体/主题稳定后再构建缓存（避免 egui 字形图集失效）。
+- **主区域**：`CentralPanel` 填充；画布底色 + 两个柔和径向光晕；286 px 侧栏或 64 px 折叠 rail 独立绘制渐变/细边框；主区 = 胶囊工具栏（返回/前进/刷新 + 地址胶囊 + 星标）+ 圆角页面卡片（柔和阴影、1px 边框、裁剪与圆角遮罩）。
+- **页面缓存**：`PageCache { tab_id, epoch, dark, images_version, viewport, tree, layout }`；任一键变化才通过 `build_page_cache(ctx, &mut PageHost, ...)` 重新布局。`PageHost` 将 `lookup_image/image_state/invoke_callback/activate_link` 转给 `Browser`。
+- **交互**：`draw_page` 的点击/输入/切换通过 widget id 回调 `invoke_callback_by_id`，总能命中最新树；滚动偏移按滚动节点 id 存在 `PageState`；`TextField` 用 egui 原生编辑控件（IME/选择/密码模式），Enter 保持焦点。图片经 `ImageEntry::Loaded(Arc<DecodedImage>)` 的共享 RGBA 上传纹理（最近 72 个，`cover`/`contain`/`fill` + 圆角）。
+- **错误/加载页面**：原生绘制在卡片内；错误类型着色、衬线标题、编译诊断代码块（最多 6 条），按情况显示 Try again / Go back / Start page。
+- **地址栏**：非编辑态隐藏 `http(s)://` 前缀但内置页显示完整 `aura://...`，安全图标区分 `aura://`/HTTPS/HTTP；点击/`Ctrl+L`/`Ctrl+K` 进入编辑并全选，输入时在下方 `Area` 显示书签/历史建议（最多 6 条）与搜索/打开行；点击建议可直接导航，Enter 提交，Esc 取消。
+- **Space 弹窗 / Toast**：`Area` 前景层；Space 行（颜色/名称/标签数/勾选）与 New space（最多 12 个 Space）；Toast 底部居中、淡入淡出、最多 3 条。
+- **重绘调度**：仅在忙碌、图片版本变化、toast、Spinner 或下一个定时器到期时 `request_repaint_after`，否则空闲不重绘。
+- **字体/图标**：捆绑 Plus Jakarta Sans 5 字重 + Instrument Serif（`repos/aui/assets/fonts/`），系统 CJK 回退；41 个 24×24 手绘矢量图标（`repos/aui/crates/aura-aui-render/src/icons.rs`），无图标字体/网络资源。
+
+## 6. 演示站点与示例
+
+- `crates/aura-demo`：小型本地 HTTP 服务器（默认 `127.0.0.1:8787`），提供 `site/` 下的 `.aui`（干净 URL 如 `/notes` → `notes.aui`）、JSON API（`/api/plants.json`、`/api/echo`、`/api/health`）与自定义 `404.aui`；限制路径穿越、符号链接逃逸、请求大小。
+- 内置页面（`repos/browser/crates/aura-browser/src/pages/*.aui`）：New Tab、History、Bookmarks、Settings、Guide、Search。
+- 示例（`examples/`）：`counter.aui`、`fetch.aui`、`tour.aui`。
+
+## 7. 测试与组合验证
+
+每个仓库独立测试，组合仓库再测站点与示例：
+
+```bash
+(cd repos/aui && cargo test)       # 24
+(cd repos/logic && cargo test)     # 33
+(cd repos/browser && cargo test)   # 45
+cargo test --workspace             # 2（demo 站点 4 页 + 3 个示例编译/加载/渲染）
+```
+
+各组件的关键安全测试见 [docs/security.md](security.md)。UI 在外壳层通过 Xvfb + 软件 OpenGL + `xdotool` 实际驱动并截图（`docs/screenshots/`）。

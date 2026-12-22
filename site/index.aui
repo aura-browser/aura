@@ -1,0 +1,124 @@
+Page(title: "The Garden — a quiet AuraUI site", maxWidth: 1020, padding: 34, gap: 22, scroll: true) {
+  Row(width: fill, align: center, justify: spaceBetween) {
+    Row(gap: 10, align: center) {
+      Card(padding: 8, radius: 11, gradient: @({ "#2F6F5B", "#5AA589" }), shadow: "none", gap: 0) {
+        Icon(name: "leaf", size: 17, color: "#FFFFFF")
+      }
+      Text("The Garden", family: serif, size: 26, color: @(theme.text))
+    }
+    Row(gap: 6, align: center) {
+      Chip("Home", icon: "home", active: true)
+      Chip("Field Notes", icon: "edit", onTap: goNotes)
+      Chip("Explore", icon: "leaf", onTap: goExplore)
+      Button("Write a note", icon: "plus", variant: "soft", size: "sm", onTap: goNotes)
+    }
+  }
+
+  Card(width: fill, padding: 34, radius: 26, gap: 18, gradient: @({ theme.accentSoft, theme.surface }), border: "#00000000", shadow: "none") {
+    Row(gap: 28, align: center, width: fill) {
+      Expanded {
+        Column(gap: 14) {
+          Badge(text: "A SLOW PLACE ON THE TYPED WEB", background: @(theme.surface), color: @(theme.accentInk), size: 10)
+          Text("A quiet corner of the typed web.", family: serif, size: 58, color: @(theme.text), lineHeight: 1.02)
+          Text("The Garden is a small site grown with AuraUI documents and TypeLua scripts. No HTML, no CSS, no JavaScript — just widgets, types and a sandboxed Lua VM.", size: 15.5, color: @(theme.muted), lineHeight: 1.6)
+          Row(gap: 10, align: center) {
+            Button("Read field notes", icon: "edit", variant: "primary", onTap: goNotes)
+            Button("Explore plants", icon: "leaf", variant: "secondary", onTap: goExplore)
+          }
+        }
+      }
+      Expanded {
+        Card(width: fill, padding: 10, radius: 26, background: @(theme.surface), border: @(theme.border), shadow: "soft", gap: 0) {
+          Image(src: "/assets/meadow.png", width: "fill", height: 258, fit: "cover", radius: 18, alt: "Painted meadow with soft hills and a morning sun")
+        }
+      }
+    }
+  }
+
+  Row(width: fill, gap: 18, align: start) {
+    Expanded {
+      Card(width: fill, padding: 22, radius: 20, gap: 10, background: @(theme.surface), border: @(theme.border), shadow: "soft") {
+        Card(padding: 10, radius: 12, background: @(theme.accentSoft), border: "#00000000", shadow: "none", gap: 0) {
+          Icon(name: "edit", size: 18, color: @(theme.accent))
+        }
+        Text("Field Notes", size: 17.5, weight: 700, color: @(theme.text))
+        Text("A tiny notes app whose state lives in TypeLua, persists through browser.storage, and re-renders declaratively.", size: 13.5, color: @(theme.muted), lineHeight: 1.55)
+        Button("Open Field Notes", icon: "arrow-right", variant: "soft", size: "sm", onTap: goNotes)
+      }
+    }
+    Expanded {
+      Card(width: fill, padding: 22, radius: 20, gap: 10, background: @(theme.surface), border: @(theme.border), shadow: "soft") {
+        Card(padding: 10, radius: 12, background: @(theme.sky), border: "#00000000", shadow: "none", gap: 0) {
+          Icon(name: "leaf", size: 18, color: @(theme.accentInk))
+        }
+        Text("Plant Explorer", size: 17.5, weight: 700, color: @(theme.text))
+        Text("Search a small nursery catalogue fetched at runtime as JSON, with live filters and async browser.fetch.", size: 13.5, color: @(theme.muted), lineHeight: 1.55)
+        Button("Explore plants", icon: "arrow-right", variant: "soft", size: "sm", onTap: goExplore)
+      }
+    }
+    Expanded {
+      Card(width: fill, padding: 22, radius: 20, gap: 10, background: @(theme.surface), border: @(theme.border), shadow: "soft") {
+        Card(padding: 10, radius: 12, background: @(theme.accentSoft), border: "#00000000", shadow: "none", gap: 0) {
+          Icon(name: "shield", size: 18, color: @(theme.accent))
+        }
+        Text("Typed all the way down", size: 17.5, weight: 700, color: @(theme.text))
+        Text("Every line of logic here is TypeLua, checked by the TypeLua compiler and executed inside Aura's sandboxed Lua 5.4 runtime.", size: 13.5, color: @(theme.muted), lineHeight: 1.55)
+        Wrap(gap: 6, runGap: 6) {
+          Badge(text: "TypeLua", background: @(theme.surface2), color: @(theme.accentInk), size: 10.5)
+          Badge(text: "Lua 5.4", background: @(theme.surface2), color: @(theme.accentInk), size: 10.5)
+          Badge(text: "No JS", background: @(theme.surface2), color: @(theme.accentInk), size: 10.5)
+        }
+      }
+    }
+  }
+
+  Column(gap: 4) {
+    Text("From the sketchbook", family: serif, size: 34, color: @(theme.text))
+    Text("Four small studies in colour and quiet, painted for this site.", size: 13.5, color: @(theme.muted))
+  }
+  Row(width: fill, gap: 14, align: start) {
+    Expanded {
+      Card(width: fill, padding: 8, radius: 18, gap: 4, background: @(theme.surface), border: @(theme.border), shadow: "soft") {
+        Image(src: "/assets/meadow.png", width: "fill", height: 164, fit: "cover", radius: 12, alt: "Morning meadow")
+        Text("Morning meadow", size: 13.5, weight: 600, color: @(theme.text))
+      }
+    }
+    Expanded {
+      Card(width: fill, padding: 8, radius: 18, gap: 4, background: @(theme.surface), border: @(theme.border), shadow: "soft") {
+        Image(src: "/assets/leaves.png", width: "fill", height: 164, fit: "cover", radius: 12, alt: "Leaves in deep green")
+        Text("Under the canopy", size: 13.5, weight: 600, color: @(theme.text))
+      }
+    }
+    Expanded {
+      Card(width: fill, padding: 8, radius: 18, gap: 4, background: @(theme.surface), border: @(theme.border), shadow: "soft") {
+        Image(src: "/assets/pond.png", width: "fill", height: 164, fit: "cover", radius: 12, alt: "Still pond with lily pads")
+        Text("Still water", size: 13.5, weight: 600, color: @(theme.text))
+      }
+    }
+    Expanded {
+      Card(width: fill, padding: 8, radius: 18, gap: 4, background: @(theme.surface), border: @(theme.border), shadow: "soft") {
+        Image(src: "/assets/stones.png", width: "fill", height: 164, fit: "cover", radius: 12, alt: "Balanced stones in raked sand")
+        Text("Balance", size: 13.5, weight: 600, color: @(theme.text))
+      }
+    }
+  }
+
+  Card(width: fill, padding: 28, radius: 20, gap: 8, gradient: @({ theme.accentSoft, theme.surface }), border: "#00000000", shadow: "none") {
+    Text("“To garden is to practise a long patience.”", family: serif, italic: true, size: 31, color: @(theme.text))
+    Text("— planted with TypeLua and AuraUI, somewhere on localhost", size: 12.5, color: @(theme.muted))
+  }
+
+  Row(width: fill, align: center, justify: spaceBetween) {
+    Text("The Garden · served as application/aui · view source by reading the .aui files in site/", size: 12, color: @(theme.muted))
+    Row(gap: 6, align: center) {
+      Badge(text: "Rust", background: @(theme.surface2), color: @(theme.muted), size: 10)
+      Badge(text: "TypeLua", background: @(theme.surface2), color: @(theme.muted), size: 10)
+      Badge(text: "AuraUI", background: @(theme.surface2), color: @(theme.muted), size: 10)
+    }
+  }
+}
+
+script {
+  function goNotes(): void browser.navigate("/notes") end
+  function goExplore(): void browser.navigate("/explore") end
+}

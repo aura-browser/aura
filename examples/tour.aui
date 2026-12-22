@@ -1,0 +1,58 @@
+Page(title: "Component tour — AuraUI example", padding: 40, gap: 18, maxWidth: 760) {
+  Badge(text: "EXAMPLE · COMPONENT TOUR", background: @(theme.accentSoft), color: @(theme.accentInk), size: 10)
+  Text("A small tour of controls", family: serif, size: 48, color: @(theme.text))
+
+  Card(width: fill, padding: 22, radius: 20, gap: 16, background: @(theme.surface), border: @(theme.border), shadow: "soft") {
+    TextField(value: @(draft), placeholder: "Type something…", icon: "edit", size: 15.5, onChange: setDraft, onSubmit: noop)
+    Row(width: fill, gap: 18, align: center) {
+      Checkbox("Checked?", checked: @(checked), onChange: setChecked)
+      Switch(label: "Switch", checked: @(on), onChange: setOn)
+    }
+    Divider(color: @(theme.border))
+    Row(width: fill, gap: 10, align: center) {
+      Text("Level", size: 13.5, weight: 600, color: @(theme.text))
+      Expanded {
+        ProgressBar(value: @(level), color: @(on and theme.accent or theme.warm))
+      }
+      Badge(text: @(tostring(math.floor(level * 100)) .. "%"), background: @(theme.surface2), color: @(theme.muted), size: 10.5)
+    }
+    Row(gap: 8, align: center) {
+      IconButton(icon: "minus", variant: "outline", size: "sm", tooltip: "Lower", onTap: lower)
+      IconButton(icon: "plus", variant: "outline", size: "sm", tooltip: "Raise", onTap: raise)
+      Text("Adjust the progress bar", size: 12.5, color: @(theme.muted))
+    }
+  }
+
+  Card(width: fill, padding: 22, radius: 20, gap: 10, gradient: @({theme.accentSoft, theme.surface}), border: "#00000000", shadow: "none") {
+    Text("Live preview", size: 13, weight: 700, color: @(theme.accentInk))
+    Text(@(draft == "" and "Your text will appear here." or draft), family: serif, size: 30, color: @(theme.text))
+    Wrap(gap: 8, runGap: 8) {
+      Badge(text: @(checked and "CHECKED" or "UNCHECKED"), background: @(theme.surface), color: @(theme.accentInk), size: 10)
+      Badge(text: @(on and "SWITCH ON" or "SWITCH OFF"), background: @(theme.surface), color: @(theme.accentInk), size: 10)
+      Chip("serif", icon: "book", active: true)
+      Chip("TypeLua inside", icon: "terminal")
+    }
+  }
+}
+
+script {
+  local draft: string = ""
+  local checked: boolean = true
+  local on: boolean = false
+  local level: number = 0.4
+
+  function setDraft(v: string): void draft = v end
+  function setChecked(v: boolean): void checked = v end
+  function setOn(v: boolean): void on = v end
+  function noop(): void end
+
+  function raise(): void
+    level = level + 0.1
+    if level > 1 then level = 1 end
+  end
+
+  function lower(): void
+    level = level - 0.1
+    if level < 0 then level = 0 end
+  end
+}

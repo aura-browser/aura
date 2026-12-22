@@ -1,0 +1,16 @@
+[package]
+name = "aura-demo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "aura-demo"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = { workspace = true }
+
+[dev-dependencies]
+aura-aui = { workspace = true }
+aura-logic = { workspace = true }

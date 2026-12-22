@@ -1,0 +1,182 @@
+Page(title: "Field Notes — The Garden", maxWidth: 880, padding: 34, gap: 20, scroll: true) {
+  Row(width: fill, align: center, justify: spaceBetween) {
+    Row(gap: 10, align: center) {
+      Card(padding: 8, radius: 11, gradient: @({ "#2F6F5B", "#5AA589" }), shadow: "none", gap: 0) {
+        Icon(name: "leaf", size: 17, color: "#FFFFFF")
+      }
+      Text("The Garden", family: serif, size: 26, color: @(theme.text))
+    }
+    Row(gap: 6, align: center) {
+      Chip("Home", icon: "home", onTap: goHome)
+      Chip("Field Notes", icon: "edit", active: true)
+      Chip("Explore", icon: "leaf", onTap: goExplore)
+    }
+  }
+
+  Column(gap: 8) {
+    Badge(text: "FIELD NOTES · TYPED LUA INSIDE", background: @(theme.accentSoft), color: @(theme.accentInk), size: 10)
+    Text("Small things worth tending.", family: serif, size: 50, color: @(theme.text))
+    Text("Jot a thought, check it off when it's grown. Notes live in this site's origin storage via browser.storage and re-render from TypeLua state.", size: 14.5, color: @(theme.muted), lineHeight: 1.55)
+  }
+
+  Card(width: fill, padding: 8, radius: 20, background: @(theme.surface), border: @(theme.border), shadow: "soft", gap: 0) {
+    Row(gap: 8, align: center, width: fill) {
+      Expanded {
+        TextField(value: @(draft), placeholder: "Write a note and press Enter…", icon: "edit", size: 15.5, onChange: setDraft, onSubmit: submitNote)
+      }
+      Button("Add note", icon: "plus", onTap: addNote, size: "lg")
+    }
+  }
+
+  Row(width: fill, gap: 8, align: center) {
+    Chip("All", icon: "layers", active: @(filterMode == 0), onTap: @(function() setFilter(0) end))
+    Chip("Still growing", icon: "leaf", active: @(filterMode == 1), onTap: @(function() setFilter(1) end))
+    Chip("Tended", icon: "check", active: @(filterMode == 2), onTap: @(function() setFilter(2) end))
+    Spacer()
+    Badge(text: @(tostring(openCount()) .. " open · " .. tostring(doneCount()) .. " tended"), background: @(theme.surface2), color: @(theme.muted), size: 10.5)
+  }
+
+  Card(width: fill, padding: 14, radius: 20, background: @(theme.surface), border: @(theme.border), shadow: "soft", gap: 4) {
+    If(when: @(#visible() == 0)) {
+      Column(padding: 26, align: center, gap: 8) {
+        Card(padding: 13, radius: 400, background: @(theme.accentSoft), border: "#00000000", shadow: "none", gap: 0) {
+          Icon(name: "leaf", size: 24, color: @(theme.accent))
+        }
+        Text("${filterMode == 0 and "Nothing planted yet" or "Nothing in this view"}", size: 18.5, weight: 700, color: @(theme.text))
+        Text("${filterMode == 0 and "Write your first note above — it will be kept on this device." or "Try another filter, or add a fresh note above."}", size: 13.5, color: @(theme.muted), align: "center")
+      }
+    }
+    ForEach(items: @(visible()), as: "row") {
+      Row(width: fill, gap: 12, align: center, padding: 6) {
+        Checkbox(checked: @(row.done), onChange: @(function(v) setDone(row.index, v) end))
+        Expanded {
+          Column(gap: 1) {
+            Text(@(row.text), size: 15, weight: 500, color: @(row.done and theme.muted or theme.text), lineHeight: 1.4)
+            Text("${row.done and "Tended" or "Still growing"}", size: 11.5, color: @(theme.muted))
+          }
+        }
+        IconButton(icon: "trash", size: "sm", tooltip: "Remove note", onTap: @(function() removeNote(row.index) end))
+      }
+    }
+  }
+
+  Card(width: fill, padding: 20, radius: 20, gap: 12, background: @(theme.surface), border: @(theme.border), shadow: "soft") {
+    Row(width: fill, gap: 12, align: center) {
+      Card(padding: 8, radius: 11, background: @(theme.surface2), border: "#00000000", shadow: "none", gap: 0) {
+        Icon(name: "shield", size: 17, color: @(theme.accent))
+      }
+      Expanded {
+        Column(gap: 2) {
+          Text("Kept quietly on this device", size: 14, weight: 600, color: @(theme.text))
+          Text("Notes are serialized with json.encode and saved with browser.storage — origin-scoped, capped at 256 KiB, and never sent anywhere.", size: 12.5, color: @(theme.muted), lineHeight: 1.5)
+        }
+      }
+      Button("Clear tended", icon: "trash", variant: "outline", size: "sm", disabled: @(doneCount() == 0), onTap: clearDone)
+    }
+  }
+}
+
+script {
+  type Note = { text: string, done: boolean }
+
+  local notes: Note[] = {}
+  local draft: string = ""
+  local filterMode: integer = 0
+
+  function loadNotes(): void
+    local raw: any = browser.storage.get("garden.notes")
+    if raw == nil then return end
+    local ok, data = pcall(json.decode, tostring(raw))
+    if not ok or data == nil then return end
+    local arr: any = data
+    for i = 1, #arr do
+      local n: any = arr[i]
+      local text: string = tostring(n.text or "")
+      if text ~= "" then
+        table.insert(notes, { text = text, done = n.done == true })
+      end
+    end
+  end
+
+  function saveNotes(): void
+    browser.storage.set("garden.notes", json.encode(notes))
+  end
+
+  function visible(): any
+    local out: any = {}
+    for i = 1, #notes do
+      local n: Note = notes[i]
+      local show: boolean = filterMode == 0 or (filterMode == 1 and not n.done) or (filterMode == 2 and n.done)
+      if show then
+        table.insert(out, { index = i, text = n.text, done = n.done })
+      end
+    end
+    return out
+  end
+
+  function openCount(): integer
+    local c: integer = 0
+    for i = 1, #notes do
+      if not notes[i].done then c = c + 1 end
+    end
+    return c
+  end
+
+  function doneCount(): integer
+    local c: integer = 0
+    for i = 1, #notes do
+      if notes[i].done then c = c + 1 end
+    end
+    return c
+  end
+
+  function setDraft(v: string): void
+    draft = v
+  end
+
+  function addNote(): void
+    local trimmed: string = string.match(draft, "^%s*(.-)%s*$") or ""
+    if trimmed == "" then return end
+    table.insert(notes, 1, { text = trimmed, done = false })
+    draft = ""
+    saveNotes()
+  end
+
+  function submitNote(v: string): void
+    draft = v
+    addNote()
+  end
+
+  function setDone(index: integer, value: boolean): void
+    notes[index].done = value
+    saveNotes()
+  end
+
+  function removeNote(index: integer): void
+    table.remove(notes, index)
+    saveNotes()
+  end
+
+  function clearDone(): void
+    local kept: Note[] = {}
+    for i = 1, #notes do
+      if not notes[i].done then
+        table.insert(kept, notes[i])
+      end
+    end
+    if #kept == #notes then return end
+    notes = kept
+    saveNotes()
+  end
+
+  function setFilter(mode: integer): void
+    filterMode = mode
+  end
+
+  function onLoad(): void
+    loadNotes()
+  end
+
+  function goHome(): void browser.navigate("/") end
+  function goExplore(): void browser.navigate("/explore") end
+}

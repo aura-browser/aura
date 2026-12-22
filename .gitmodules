@@ -1,0 +1,16 @@
+[submodule "repos/aui"]
+	path = repos/aui
+	url = ../aui.git
+	branch = main
+[submodule "repos/logic"]
+	path = repos/logic
+	url = ../logic.git
+	branch = main
+[submodule "repos/browser"]
+	path = repos/browser
+	url = ../browser.git
+	branch = main
+[submodule "repos/TypeLua"]
+	path = repos/TypeLua
+	url = ../TypeLua.git
+	branch = main

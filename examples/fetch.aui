@@ -1,0 +1,66 @@
+Page(title: "Fetch — AuraUI example", padding: 40, gap: 18, maxWidth: 720) {
+  Badge(text: "EXAMPLE · ASYNC FETCH", background: @(theme.accentSoft), color: @(theme.accentInk), size: 10)
+  Text("Talk to an API", family: serif, size: 48, color: @(theme.text))
+  Text("browser.fetch sends an HTTP request with same-origin, CORS and private-network rules enforced by the network layer, then delivers a plain table to your callback.", size: 14.5, color: @(theme.muted), lineHeight: 1.55)
+
+  Row(gap: 10, align: center) {
+    Button("Call /api/health", icon: "reload", onTap: load)
+    Badge(text: @(phaseLabel()), background: @(theme.surface2), color: @(theme.muted), size: 10.5)
+  }
+
+  Card(width: fill, padding: 22, radius: 18, gap: 10, background: @(theme.surface), border: @(theme.border), shadow: "soft") {
+    If(when: @(phase == "loading")) {
+      Row(gap: 12, align: center) {
+        Spinner(size: 22, color: @(theme.accent))
+        Text("Waiting for the server…", size: 14, color: @(theme.muted))
+      }
+    }
+    If(when: @(phase == "done")) {
+      Row(gap: 8, align: center) {
+        Icon(name: "check", size: 16, color: @(theme.accent))
+        Text("HTTP ${tostring(status)}", size: 14.5, weight: 700, color: @(theme.text))
+      }
+      Text(body, size: 13, family: "mono", color: @(theme.text))
+    }
+    If(when: @(phase == "error")) {
+      Row(gap: 8, align: center) {
+        Icon(name: "alert", size: 16, color: @(theme.warm))
+        Text(errorText, size: 14, color: @(theme.muted))
+      }
+    }
+  }
+
+  Text("This page uses a relative URL. Serve it from the same origin that provides /api/health (the bundled aura-demo server does) or edit the URL in the script below.", size: 13, color: @(theme.muted), lineHeight: 1.5)
+}
+
+script {
+  local phase: string = "loading"
+  local status: integer = 0
+  local body: string = ""
+  local errorText: string = ""
+
+  function phaseLabel(): string
+    if phase == "loading" then return "LOADING" end
+    if phase == "done" then return "DONE" end
+    return "ERROR"
+  end
+
+  function load(): void
+    phase = "loading"
+    errorText = ""
+    browser.fetch("/api/health", function(res)
+      if res.ok then
+        phase = "done"
+        status = res.status
+        body = res.body
+      else
+        phase = "error"
+        errorText = tostring(res.error or ("The server replied with HTTP " .. tostring(res.status)))
+      end
+    end)
+  end
+
+  function onLoad(): void
+    load()
+  end
+}

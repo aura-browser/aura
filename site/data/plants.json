@@ -1,0 +1,56 @@
+[
+  {
+    "name": "Nettle-leaf Fern",
+    "latin": "Polystichum aculeatum",
+    "light": "Shade",
+    "water": "Moderate",
+    "blurb": "A patient fern for damp, dim corners. Unfurls fresh croziers through spring and asks for little more than cool air and even moisture.",
+    "image": "/assets/plants/fern.png",
+    "tags": ["Shade", "Low care", "Evergreen"]
+  },
+  {
+    "name": "Echeveria",
+    "latin": "Echeveria elegans",
+    "light": "Full sun",
+    "water": "Low",
+    "blurb": "A sculpted rosette of powdery blue-green leaves. Thrives on a bright sill with gritty soil and long drinks spaced far apart.",
+    "image": "/assets/plants/succulent.png",
+    "tags": ["Sun", "Drought", "Indoor"]
+  },
+  {
+    "name": "Cushion Moss",
+    "latin": "Leucobryum glaucum",
+    "light": "Shade",
+    "water": "High",
+    "blurb": "Cool, pillowy mounds that hold mist like a sponge. Perfect tucked between stones in a courtyard or terrarium.",
+    "image": "/assets/plants/moss.png",
+    "tags": ["Shade", "Moisture", "Groundcover"]
+  },
+  {
+    "name": "Japanese Maple",
+    "latin": "Acer palmatum",
+    "light": "Partial shade",
+    "water": "Moderate",
+    "blurb": "Delicate layered leaves that glow amber and coral in autumn. Give it shelter from harsh afternoon wind and a mulch of fallen leaves.",
+    "image": "/assets/plants/maple.png",
+    "tags": ["Autumn color", "Tree", "Sheltered"]
+  },
+  {
+    "name": "English Lavender",
+    "latin": "Lavandula angustifolia",
+    "light": "Full sun",
+    "water": "Low",
+    "blurb": "Silver foliage and quiet violet spires that hum with bees. Prefers lean, well-drained soil and plenty of open sky.",
+    "image": "/assets/plants/lavender.png",
+    "tags": ["Sun", "Pollinator", "Fragrant"]
+  },
+  {
+    "name": "Fargesia Bamboo",
+    "latin": "Fargesia nitida",
+    "light": "Partial shade",
+    "water": "Moderate",
+    "blurb": "A clumping bamboo with slender, nodding canes and a soft screen of leaves. Non-invasive and graceful beside a wall or pond.",
+    "image": "/assets/plants/bamboo.png",
+    "tags": ["Screen", "Evergreen", "Clumping"]
+  }
+]
