@@ -5,7 +5,7 @@ Aura 由 **三个独立组件仓库** 与 **一个组合仓库（umbrella）** �
 ```text
                        ┌────────────────────────── 本组合仓库 (umbrella) ──────────────────────────┐
                        │  crates/aura-ui  (bin: aura)        crates/aura-demo (服务器)            │
-                       │  Arc 风格外壳 · 地址栏建议 · 主题     /api/* + site/ 静态 AuraUI           │
+                       │  Vintage 1999 档案馆外壳 · 查找/切换器 /api/* + site/ 静态 AuraUI           │
                        │  PageHost: impl AuiHost ──┐         scripts/make_site_art.py             │
                        └───────────────────────────┼──────────────────────────────────────────────┘
                                                    │ AuiHost 契约（图片/回调/链接）
@@ -55,7 +55,7 @@ Aura 由 **三个独立组件仓库** 与 **一个组合仓库（umbrella）** �
 
 - **`repos/browser`** 依赖 `aui`（`WidgetNode` 类型）与 `logic`（`PageRuntime`、`HostAction`），不依赖 UI 外壳。它负责浏览器状态、网络、线程池、内置页面与持久化；渲染与交互完全交给外部宿主。
 
-- **组合仓库** 只包含 `crates/aura-ui`（Arc 风格外壳 + `impl AuiHost for PageHost`）与 `crates/aura-demo`（演示服务器），以及 `site/`、`examples/`、`scripts/`、文档与 `repos/*` submodules。根 `Cargo.toml` 的 `exclude = ["repos"]` 让三个组件仓库保持各自独立的 workspace 与 `Cargo.lock`，同时以 path dependency 被组合构建读取。
+- **组合仓库** 只包含 `crates/aura-ui`（Vintage 1999 档案馆风格外壳 + `impl AuiHost for PageHost`）与 `crates/aura-demo`（演示服务器），以及 `site/`、`examples/`、`scripts/`、文档与 `repos/*` submodules。根 `Cargo.toml` 的 `exclude = ["repos"]` 让三个组件仓库保持各自独立的 workspace 与 `Cargo.lock`，同时以 path dependency 被组合构建读取。
 
 依赖关系是单向的：`aui ← logic ← browser ← aura-ui`；`TypeLua` 只被 `logic` 的构建脚本读取并静态链接。
 
@@ -99,22 +99,24 @@ Aura 由 **三个独立组件仓库** 与 **一个组合仓库（umbrella）** �
 
 ## 5. 桌面外壳（本仓库 `crates/aura-ui`）
 
-- **主题/样式**：`ChromeTheme::new_styled` / `LayoutTheme::new_styled` 由 `ThemeTokens::for_style(theme, UiStyle, RegionStyle)` 生成；默认是 `Material 3 × 和風（淡粉桜）`（`RegionStyle::default() == Japanese`，`UiStyle::default() == Material`）。`UiStyle` 支持 Material 3 与 Liquid Glass，`RegionStyle` 支持 和風 / Classic / 新中式 / British。外壳的 `paint_canvas_backdrop`、`paint_brand_orb`、`paint_panel` 与渲染器的 `motifs.rs`（`paint_glass_rim`、`paint_rounded_gradient`、`paint_soft_glow`、`paint_watermark`）共同实现材质、圆角、高光与地域纹样；`apply_style` 同步映射 egui `Visuals`。主题/设计语言/地域切换时引擎更新所有 VM 的 `theme` 并重渲染，外壳重建 `ChromeTheme` 并跳过一次页面布局重建，等字体/主题稳定后再构建缓存（避免 egui 字形图集失效）。
-- **主区域**：`CentralPanel` 填充；画布底色 + 两个柔和径向光晕；286 px 侧栏或 64 px 折叠 rail 独立绘制渐变/细边框；主区 = 胶囊工具栏（返回/前进/刷新 + 地址胶囊 + 星标）+ 圆角页面卡片（柔和阴影、1px 边框、裁剪与圆角遮罩）。
+- **主题/样式**：`ChromeTheme::new_styled` / `LayoutTheme::new_styled` 由 `ThemeTokens::for_style(theme, UiStyle, RegionStyle)` 生成；默认是 **Light × Vintage 1999**（`UiStyle::default() == Vintage`），即墨绿阅览桌 + 深墨绿悬浮账本侧栏 + 羊皮纸手稿页面；暗色模式为深夜墨绿 + 羊皮纸文字与黄铜细线。`UiStyle` 支持 `Vintage` / `Material` / `Glass`；`RegionStyle`（和風 / Classic / 新中式 / British）用于 Material/Glass 调色板，Vintage 始终使用专属档案色（纸面 `#EFE4CC`、墨色 `#20261F`、朱砂 `#A43A28`、黄铜 `#AD8647`，暗色对应 `#111917` / `#EFE4CC` / `#D15E43` / `#CBA35E`）。外壳的 `paint_canvas_backdrop`、`paint_brand_orb`、`paint_panel`、`sidebar_theme`（为亮色 Vintage 侧栏提供暗色调色板克隆）与渲染器的 `motifs.rs`（`paint_glass_rim`、`paint_rounded_gradient`、`paint_soft_glow`、`paint_watermark`、`paint_archive_frame`、`paint_paper_grain`）共同实现纸面、玻璃、票券面板、双线框/四角菱形、星盘/半调/卷须水印与纤维颗粒；`apply_style` 同步映射 egui `Visuals`。主题/设计语言/地域切换时引擎更新所有 VM 的 `theme` 并重渲染，外壳重建 `ChromeTheme` 并跳过一次页面布局重建，等字体/主题稳定后再构建缓存（避免 egui 字形图集失效）。
+- **主区域**：`CentralPanel` 填充；深墨绿画布底色 + 黄铜/朱砂/铜绿柔光、星图刻度网格、尘埃与旧化颗粒；286 px 悬浮账本侧栏（Vintage 下向内缩进 10px 露出画布，黄铜双线框 + 水印）或 64 px 折叠轨道；主区 = 纸面票券工具栏（返回/前进/刷新 + 衬线地址票券 + 方形星标票券）+ 羊皮纸页面卡片（双线边框、四角黄铜菱形、旧化暗角、水渍级粒度纸纤维、水印与圆角遮罩）；长页顶部以黄铜细线显示阅读进度，滚动条为极细黄铜线。
+- **Vintage 控件语言**（`page.rs`）：按钮为矩形凸版（primary 朱砂 + 内嵌细线 + 上/下高光阴影，secondary/outline/soft 纸面与朱砂描边）；输入框为票券式双线、焦点朱砂描边 + 柔光；开关为矩形墨绿/朱砂轨道 + 米色旋钮；复选框方形；进度条为带刻度量规 + 朱砂/黄铜渐变填充与刻度指针；Badge/Chip 为方形印章，按钮/标签使用 Cinzel 大写体；分隔线为黄铜细线 + 中央菱形；代码块为墨绿墨块 + 黄铜内框 + 左上朱砂书签条；卡片 `Card` 使用小圆角（`card_radius` 2–10px）、纸面渐变、纤维颗粒、双线内框与四角菱形。
+- **生产力与安全 UX**：`Ctrl+F` 页内查找（`find_widgets` + 高亮/当前匹配朱砂描边 + `reveal_widget` 滚动定位，切换标签/URL 自动关闭）；`Ctrl+P` 快速切换器（全屏模态遮罩、相关度排序的 10 项上限、标签/空间/页面/动作，策略锁定动作自动隐藏）；`Ctrl+/`/`F1` 快捷键手册；地址栏建议 `↑/↓/Enter`；`--private` 显示 PRIVATE 印章与标题后缀；`F11` 全屏；Punycode 警示；History 逐条删除。
 - **页面缓存**：`PageCache { tab_id, epoch, dark, images_version, viewport, tree, layout }`；任一键变化才通过 `build_page_cache(ctx, &mut PageHost, ...)` 重新布局。`PageHost` 将 `lookup_image/image_state/invoke_callback/activate_link` 转给 `Browser`。
 - **交互**：`draw_page` 的点击/输入/切换通过 widget id 回调 `invoke_callback_by_id`，总能命中最新树；滚动偏移按滚动节点 id 存在 `PageState`；`TextField` 用 egui 原生编辑控件（IME/选择/密码模式），Enter 保持焦点。图片经 `ImageEntry::Loaded(Arc<DecodedImage>)` 的共享 RGBA 上传纹理（最近 72 个，`cover`/`contain`/`fill` + 圆角）。
 - **错误/加载页面**：原生绘制在卡片内；错误类型着色、衬线标题、编译诊断代码块（最多 6 条），按情况显示 Try again / Go back / Start page。
-- **地址栏**：非编辑态隐藏 `http(s)://` 前缀但内置页显示完整 `aura://...`，安全图标区分 `aura://`/HTTPS/HTTP；点击/`Ctrl+L`/`Ctrl+K` 进入编辑并全选，输入时在下方 `Area` 显示书签/历史建议（最多 6 条）与搜索/打开行；点击建议可直接导航，Enter 提交，Esc 取消。
-- **Space 弹窗 / Toast**：`Area` 前景层；Space 行（颜色/名称/标签数/勾选）与 New space（最多 12 个 Space）；Toast 底部居中、淡入淡出、最多 3 条。
-- **氛围引擎（`ambient.rs`）**：读取设备本地时钟与设置中的 `ambient` / `weather`，按 `Mood`（黎明/白天/黄昏/夜晚权重）和天气绘制：昼夜光色与日月轨迹、星空；雨（细密雨丝、凝结水珠、带拖尾与高光的滑落水滴，作用于画布、侧栏玻璃和 Liquid Glass 页面边缘）、雪（回旋飘雪与玻璃散景光斑）、云（缓慢漂移的柔和云层）、雾（低回雾带与露珠）；和風晴日另有少量缓缓飘落的五瓣樱花瓣。所有粒子由确定性哈希动画驱动、无状态且平滑循环；不联网、不读位置。环境关闭时跳过动画与重绘调度。
+- **地址栏**：非编辑态隐藏 `http(s)://` 前缀但内置页显示完整 `aura://...`，安全图标区分 `aura://`/HTTPS/HTTP/Punycode；点击/`Ctrl+L`/`Ctrl+K` 进入编辑并全选，输入时在下方浮出书签/历史建议（最多 6 条）与搜索/打开行（Vintage 纸面双线面板 + 墨绿选中行）；支持 `↑/↓` 键盘选择、点击直接导航、Enter 打开选中项或提交、Esc 取消。
+- **Space 弹窗 / Toast**：`Area` 前景层；Vintage 下弹窗使用侧栏同款墨绿面板（羊皮纸文字、黄铜边框、选中行深青绿 + 黄铜线），包含颜色徽章、名称、标签数、勾选与 New space（最多 12 个 Space）；Toast 底部居中的墨绿票券（黄铜边框、朱砂菱形、衬线文字），淡入淡出、最多 3 条。
+- **氛围引擎（`ambient.rs`）**：读取设备本地时钟与设置中的 `ambient` / `weather`，按 `Mood`（黎明/白天/黄昏/夜晚权重）和天气绘制。Vintage：Archive Dust 金色尘埃上浮、暖灯扫光、带轨道环的日/月与星盘刻度，暗色雨夜的雨丝/水珠/滑落水滴、雪天散景、流云与薄雾；页面卡片边缘叠加极轻金色尘埃、暖光与雨雾/雪景。Material/Glass：和風晴日飘落少量五瓣樱花瓣。所有粒子由确定性哈希动画驱动、无状态且平滑循环；不联网、不读位置。环境关闭时跳过动画与重绘调度。
 - **重绘调度**：仅在忙碌、图片版本变化、toast、Spinner、下一个定时器到期或氛围动画需要下一帧（雨/雪 33ms、云/雾 55ms、晴夜 110ms、晴昼 240ms）时 `request_repaint_after`，否则空闲不重绘。
-- **干净纸面与玻璃**：Material 页面以干净的色调纸面为主，仅保留地域水印（和風为五瓣樱花、青海波、粉日与圆相；新中式为月洞窗/祥云/印章；British 为细格纹与双线框）；Glass 页面背景以半透明填充，使天气/昼夜氛围透过整页与卡片，侧栏/工具栏/弹窗与卡片使用玻璃高光边缘、圆角渐变、平滑径向光晕与柔和分层阴影。
-- **字体/图标**：捆绑 Plus Jakarta Sans 5 字重 + Instrument Serif + Liberation Serif（英国地域衬线，均 SIL OFL 1.1，`repos/aui/assets/fonts/`），系统 CJK 回退；41 个 24×24 手绘矢量图标（`repos/aui/crates/aura-aui-render/src/icons.rs`），无图标字体/网络资源。
+- **纸面、档案与玻璃**：Vintage 页面为羊皮纸底（`EFE4CC`）叠加纸面渐变、旧化暗角、纸纤维颗粒、星盘/罗盘/星图/半调/新艺术卷须水印与纸边黄铜内框；卡片为浅色纸面渐变 + 纤维颗粒 + 双线内框/四角菱形；暗色为墨绿黑板 + 黄铜线 + 星图。Material 页面以干净的色调纸面为主，仅保留地域水印（和風为五瓣樱花、青海波、粉日与圆相；新中式为月洞窗/祥云/印章；British 为细格纹与双线框）；Glass 页面背景以半透明填充，使天气/昼夜氛围透过整页与卡片，侧栏/工具栏/弹窗与卡片使用玻璃高光边缘、圆角渐变、平滑径向光晕与柔和分层阴影。
+- **字体/图标**：捆绑 Plus Jakarta Sans 5 字重 + Instrument Serif + **Cormorant Garamond**（SemiBold/Bold/Medium Italic，数字映射为等高 `.lf` 字形）+ **Cinzel**（SemiBold/Bold 铭文大写）+ Liberation Serif（英国地域衬线），均 SIL OFL 1.1（`repos/aui/assets/fonts/`），系统 CJK 回退；**46 个** 24×24 手绘矢量图标（新增 `play`, `pause`, `rotate`, `eye-off`, `keyboard`），无图标字体/网络资源。
 
 ## 6. 演示站点与示例
 
 - `crates/aura-demo`：小型本地 HTTP 服务器（默认 `127.0.0.1:8787`），提供 `site/` 下的 `.aui`（干净 URL 如 `/notes` → `notes.aui`）、JSON API（`/api/plants.json`、`/api/echo`、`/api/health`）与自定义 `404.aui`；限制路径穿越、符号链接逃逸、请求大小。
-- 内置页面（`repos/browser/crates/aura-browser/src/pages/*.aui`）：New Tab、History、Bookmarks、Settings、Guide、Search。
+- 内置页面（`repos/browser/crates/aura-browser/src/pages/*.aui`）：New Tab（档案馆报头 + Marginalia 副刊卡）、Focus、History、Bookmarks、Settings、Guide、Search。
 - 示例（`examples/`）：`counter.aui`、`fetch.aui`、`tour.aui`。
 
 ## 7. 测试与组合验证
@@ -122,9 +124,9 @@ Aura 由 **三个独立组件仓库** 与 **一个组合仓库（umbrella）** �
 每个仓库独立测试，组合仓库再测站点与示例：
 
 ```bash
-(cd repos/aui && cargo test)       # 26
-(cd repos/logic && cargo test)     # 35
-(cd repos/browser && cargo test)   # 47
+(cd repos/aui && cargo test)       # 28
+(cd repos/logic && cargo test)     # 37
+(cd repos/browser && cargo test)   # 61
 cargo test --workspace             # 5（3 个氛围/时钟单元测试 + demo 站点 4 页 + 3 个示例编译/加载/渲染）
 ```
 

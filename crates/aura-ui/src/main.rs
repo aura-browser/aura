@@ -35,11 +35,14 @@ OPTIONS:
     -V, --version       Show version
 
 KEYBOARD:
-    Ctrl+L / Ctrl+K     Focus the address bar      Ctrl+T   New tab
-    Ctrl+W              Close tab                  Ctrl+R   Reload
-    Ctrl+D              Bookmark page              Ctrl+B   Toggle sidebar
-    Alt+Left / Right    Back / forward             Ctrl+Tab Cycle tabs
-    Ctrl+1..9           Jump to tab                Esc      Cancel editing
+    Ctrl+L / Ctrl+K     Focus the address bar      Ctrl+T        New tab
+    Ctrl+Shift+T        Reopen closed tab          Ctrl+W        Close tab
+    Ctrl+R / F5         Reload                     Ctrl+D        Bookmark page
+    Ctrl+F              Find in page               Ctrl+P        Quick switcher
+    Ctrl+/ or F1        Keyboard shortcuts         Ctrl+B        Toggle sidebar
+    Alt+Left / Right    Back / forward             Ctrl+Tab      Cycle tabs
+    Ctrl+1..9           Jump to tab                F11           Toggle full screen
+    Esc                 Cancel editing / close overlays
 "
     )
 }
@@ -182,7 +185,7 @@ fn main() {
     let result = eframe::run_native(
         "Aura",
         options,
-        Box::new(move |cc| Ok(Box::new(AuraApp::new(cc, browser)))),
+        Box::new(move |cc| Ok(Box::new(AuraApp::new(cc, browser, cli.private)))),
     );
     if let Err(e) = result {
         eprintln!("aura: failed to start: {e}");

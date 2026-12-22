@@ -1,27 +1,31 @@
 # Aura
 
-**一个从 0 到 1 用 Rust 实现的浏览器：Arc 风格的清新界面，不运行 JavaScript，不渲染 HTML/CSS —— 页面的界面用全新的声明式语言 AuraUI 描述，逻辑用 TypeLua 编写。**
+**一个从 0 到 1 用 Rust 实现的复古未来主义浏览器：Vintage 1999 档案馆界面，不运行 JavaScript，不渲染 HTML/CSS —— 页面的界面用全新的声明式语言 AuraUI 描述，逻辑用 TypeLua 编写。**
 
 > Aura 不包含 V8、不包含 JS 引擎，也不解析任何 HTML/CSS。  
 > 它只渲染 `application/aui` 文档：Flutter 风格的控件树 + TypeLua 脚本。TypeLua 由真正的 TypeLua 编译器（Go 实现）在进程内完成类型擦除，随后运行在沙箱化的 Lua 5.4 虚拟机中。
 
-![New Tab · 和風 Sakura 默认主题](docs/screenshots/newtab-sakura.png)
+![Aura Archive · Vintage 1999 默认外观](docs/screenshots/vintage-newtab.png)
 
-| 暗色 · 和風 Sakura | Liquid Glass · 雨 |
+| Vintage 1999 · 暗色雨夜 | Vintage 1999 · Focus 专注计时 |
 | --- | --- |
-| ![New Tab dark](docs/screenshots/newtab-sakura-dark.png) | ![Liquid Glass rain](docs/screenshots/ambient-rain-glass.png) |
+| ![Vintage dark rain](docs/screenshots/vintage-newtab-dark.png) | ![Vintage Focus](docs/screenshots/vintage-focus.png) |
 
-| The Garden · 暗色 | 新中式 · Material |
+| Vintage 1999 · Settings | Vintage 1999 · Settings（深色） |
 | --- | --- |
-| ![The Garden dark](docs/screenshots/garden-dark.png) | ![Chinese Material](docs/screenshots/design-chinese-material.png) |
+| ![Vintage Settings](docs/screenshots/vintage-settings.png) | ![Vintage Settings dark](docs/screenshots/vintage-settings-dark.png) |
 
-| Field Notes（TypeLua 状态 + 存储） | Plant Explorer（异步 fetch + JSON） |
+| Vintage 1999 · 快速切换器 | Vintage 1999 · 快捷键手册 |
 | --- | --- |
-| ![Notes](docs/screenshots/notes-light.png) | ![Explore](docs/screenshots/explore-light.png) |
+| ![Quick switcher](docs/screenshots/vintage-switcher.png) | ![Keyboard shortcuts](docs/screenshots/vintage-shortcuts.png) |
 
-| 设置 · 和風 Sakura | 设置 · 暗色 |
+| The Garden · Field Notes | The Garden · Plant Explorer |
 | --- | --- |
-| ![Settings](docs/screenshots/settings-sakura.png) | ![Settings dark](docs/screenshots/settings-dark.png) |
+| ![Vintage Field Notes](docs/screenshots/vintage-garden-notes.png) | ![Vintage Plant Explorer](docs/screenshots/vintage-garden-explore.png) |
+
+| 备用风格：Material 3 × 和風 | 备用风格：Liquid Glass · 雨 |
+| --- | --- |
+| ![Material sakura](docs/screenshots/alt-material-sakura.png) | ![Liquid Glass rain](docs/screenshots/alt-glass-rain.png) |
 
 ---
 
@@ -51,11 +55,11 @@ Aura 被拆分为 **3 个独立组件仓库**（各自可独立构建与测试�
 
 | 仓库（本仓库中的位置） | 内容 | 测试数 |
 | --- | --- | --- |
-| **aui** — AuraUI 渲染引擎（`repos/aui/`） | `crates/aura-aui`：AuraUI 语法前端（AST/解析/代码生成/组件 schema/主题令牌/设计语言与地域调色板）；`crates/aura-aui-render`：约束布局、egui 绘制与交互、图片/文本编辑、41 个矢量图标、捆绑字体、玻璃/地域装饰模块 | 26 |
-| **logic** — TypeLua 逻辑引擎（`repos/logic/`） | `crates/aura-tlua`：TypeLua Go 编译器 FFI 桥与缓存；`crates/aura-logic`：TypeLua→Lua 编译、Lua 5.4 沙箱、预算护栏、`browser.*` API、Widget 校验、`HostAction` 队列 | 35 |
-| **browser** — 浏览器引擎与网络层（`repos/browser/`） | `crates/aura-browser`：Space/标签/历史/书签/存储、设计语言/地域/氛围设置、**企业策略引擎**、工作线程池、内置页面、原子持久化；`crates/aura-net`：HTTP(S)、DNS 固定、CORS、SSRF 防护、**混合内容拦截**、**UrlGuard 策略守卫**、Cookie、图片解码 | 59 |
+| **aui** — AuraUI 渲染引擎（`repos/aui/`） | `crates/aura-aui`：AuraUI 语法前端（AST/解析/代码生成/组件 schema/主题令牌/三种设计语言与地域调色板）；`crates/aura-aui-render`：约束布局、egui 绘制与交互、图片/文本编辑、46 个矢量图标、捆绑字体（Plus Jakarta Sans / Instrument Serif / Cormorant Garamond / Cinzel / Liberation Serif）、档案纹样与纸面/玻璃装饰模块、页内查找辅助 | 28 |
+| **logic** — TypeLua 逻辑引擎（`repos/logic/`） | `crates/aura-tlua`：TypeLua Go 编译器 FFI 桥与缓存；`crates/aura-logic`：TypeLua→Lua 编译、Lua 5.4 沙箱、预算护栏、`browser.*` API（含 `toast`）、Widget 校验、`HostAction` 队列 | 37 |
+| **browser** — 浏览器引擎与网络层（`repos/browser/`） | `crates/aura-browser`：Space/标签/历史/书签/存储、Vintage 1999 / Material 3 / Liquid Glass 设置、**企业策略引擎**、工作线程池、内置页面（含 Focus 计时器与档案馆式 New Tab）、原子持久化；`crates/aura-net`：HTTP(S)、DNS 固定、CORS、SSRF 防护、**混合内容拦截**、**UrlGuard 策略守卫**、Cookie、图片解码 | 61 |
 | **TypeLua**（`repos/TypeLua/`） | 上游 TypeLua 编译器仓库 + 新增的 `cmd/aura-tlua-bridge`（Go c-archive 桥，已提交在其 `main` 分支） | 上游 |
-| **本组合仓库**（umbrella） | `crates/aura-ui`（Arc 风格桌面外壳，binary `aura`）、`crates/aura-demo`（演示站点服务器）、`site/`、`examples/`、文档与截图；`repos/*` 用 git submodule 固定各组件提交 | 5 |
+| **本组合仓库**（umbrella） | `crates/aura-ui`（Vintage 1999 档案馆风格桌面外壳，binary `aura`）、`crates/aura-demo`（演示站点服务器）、`site/`、`examples/`、文档与截图；`repos/*` 用 git submodule 固定各组件提交 | 5 |
 
 组件之间只通过窄接口交互：`aura-aui-render` 定义 [`AuiHost`](https://github.com/aura-browser/aui/blob/main/crates/aura-aui-render/src/host.rs) trait（宿主提供图片、回调、链接点击），`aura-logic` 产出经过校验的 `WidgetNode` 与 `HostAction` 队列，`aura-browser` 消费它们并由组合仓库的外壳渲染。各组件仓库的文档：
 
@@ -67,16 +71,22 @@ Aura 被拆分为 **3 个独立组件仓库**（各自可独立构建与测试�
 
 ## 亮点
 
-- **和風 Sakura · 日式少女心默认配色**：以淡粉樱色、奶油纸面、薰衣草霞光与玫瑰墨色为默认外观（Material 3 × 和風），配以五瓣樱花、轻青海波、柔粉朝日与细腻的衬线标题；界面干净、留白克制，不使用墨绿色作为默认色。仍可随时切换到 Classic（鼠尾草与暖纸）、新中式或 British。
-- **双设计语言 × 四地域审美（设置中自由切换）**：
-  - **Material 3**（Google / Android）：色调表面、胶囊按钮/输入框/导航指示器、平面层级、圆形图标按钮、低阴影与 Material You 柔和色块。
-  - **Liquid Glass**（Apple 液态玻璃）：悬浮半透明玻璃侧栏/工具栏/弹窗/卡片、平滑网格渐变与高光边缘、柔和光晕与深度阴影、玻璃质感的开关/按钮/输入框。
-  - **地域审美**：**和風 · 淡粉桜（默认）**（淡粉樱花、奶油纸面、薰衣草霞光、玫瑰墨色；五瓣樱花、青海波、粉日与「和」印章）、**Classic**（鼠尾草与暖纸）、**新中式**（宣纸、朱砂印章「雅」、月洞窗、祥云、墨色远山、鎏金细线）、**British**（赛车绿、羊皮纸、黄铜、细格纹、双线框与王冠徽章）；同时切换调色板、标题字形、侧栏与页面装饰纹理以及品牌徽记。
-  - 位于 Settings 的「Design language」与「Regional palette」卡片，带简洁的实时色样与说明；界面文案与徽标克制，不使用过量胶囊徽章或装饰色块。
-- **艺术化的本地时间与天气氛围（默认开启，可关闭）**：
-  - 本地时钟驱动昼夜：清晨暖光、白天日光弧、黄昏琥珀、夜晚冷蓝月光与闪烁星辰；不联网、不读取位置。
-  - 天气氛围可选：**Auto / Clear / Rain / Snow / Cloudy / Mist**。雨天在外层玻璃上有细密雨丝、凝结水珠与带拖尾/高光的水滴沿玻璃缓缓下滑；雪天有随风回旋的飘雪与 Liquid Glass 下的散景光斑；多云有缓慢漂移的云层；薄雾有低回流动的雾带与露珠；Clear 展示日月轨迹与星空。
-  - 效果在画布、半透明侧栏与（Liquid Glass 模式下）页面玻璃背景上分层呈现；所有粒子为确定性、无状态、平滑循环动画，低透明度保证可读性。Settings 提供开关、天气选择、本地时钟徽标与说明，偏好写入 `state.json`。
+- **Vintage 1999 · 复古未来档案馆（默认外观）**：
+  - **调色板**：泛黄象牙纸（`#EFE4CC` / `#F7EFDC`）、深墨绿桌面与侧栏（`#16231F`）、朱砂印章红（`#A43A28`）、古铜/黄铜（`#AD8647`）与铜绿冷光。亮色模式是「墨绿阅览桌 + 羊皮纸手稿」，暗色模式是「暴雨夜档案馆」；不再以现代粉色或通用 AI 渐变作为默认视觉。
+  - **字体与排版**：Cormorant Garamond（等高数字，静态 SemiBold/Bold/Medium Italic 实例）用于大标题与衬线正文；Cinzel 铭文大写体用于按钮、Badge、Chip 与档案标签；Plus Jakarta Sans 负责清晰的正文字段，Hack 等宽体用于打字机式地址、键帽、时间与元数据；编号标签带字距（如 `OPEN TABS`、`NO. 12 · LOCAL EDITION`）。
+  - **手绘/程序化质感**：所有纹样都是 Rust / egui 原生矢量绘制——星盘/罗盘水印、密位刻度环、星图折线、半调网点渐隐、新艺术风格卷须、双线档案框与四角黄铜菱形、纸张纤维与旧化暗角、票券式双线纸面板、朱砂印章按钮与印章徽标、墨绿代码块。无外部图片、无 SVG、无图标字体、运行时不联网。
+  - **外壳与控件**：墨绿背景画布上的悬浮账本侧栏（黄铜描边、星盘徽记、圆形 Space 徽章）、羊皮纸工具栏票据、双线页面边框；换页时阅读进度以一条黄铜细线出现在长页顶部；按钮为矩形凸版样式，输入框/开关/复选/进度条/滚动条/分隔线（中央菱形）全部按档案风格重绘。
+  - **动效与氛围**：本地时钟驱动晨昏与日月轨道环，金色尘埃缓慢上浮、暖灯扫光；天气可选 Auto / Clear / Rain / Snow / Cloudy / Mist（雨丝、玻璃水滴与滑落水痕、雪天散景、流云、薄雾）；暗色雨夜与 Dust 粒子全部由确定性哈希驱动、无状态循环，不联网、不读取位置。
+- **三种设计语言 × 可切换主题（Settings 即时切换）**：
+  - **Vintage 1999（默认）**：自带档案调色板与铜版纸质感，独立于地域调色板；支持 Light / Dark 两套完整档案配色。
+  - **Material 3**（Google / Android）：色调表面、胶囊按钮/输入框/导航指示器、平面层级、圆形图标按钮、低阴影与 Material You 柔和色块；可搭配四套地域调色板。
+  - **Liquid Glass**（Apple 液态玻璃）：悬浮半透明玻璃侧栏/工具栏/弹窗/卡片、平滑网格渐变与高光边缘、柔和光晕与深度阴影、玻璃质感控件；同样可搭配地域调色板。
+  - **地域调色板（Material 3 / Liquid Glass 下生效）**：**和風 Sakura**（淡粉樱色、奶油纸面、青海波与五瓣樱花）、**Classic**（鼠尾草与暖纸）、**新中式**（宣纸、朱砂印章、月洞窗与祥云远山）、**British**（赛车绿、羊皮纸、黄铜、细格纹与王冠徽章）。
+  - 位于 Settings 的「Design language」卡片（Vintage 1999 / Material / Liquid Glass 三按钮 + 三张预览）与「Regional palette」卡片；Vintage 下地域调色板按钮禁用并说明原因，避免误以为当前外观受其影响。
+- **本地时间与天气氛围（默认开启，可关闭）**：
+  - 本地时钟驱动昼夜：清晨暖光、日间金色光斑、黄昏琥珀、夜晚冷蓝月光与闪烁星辰；Vintage 99 的日月带细线轨道环，暗色雨夜/晴夜有 Archive Dust 金色尘埃与偶发十字星芒。
+  - 天气氛围：Auto / Clear / Rain / Snow / Cloudy / Mist。雨天有雨丝、凝结水珠与带拖尾/高光的滑落水滴；雪天回旋飘雪与散景光斑；多云有缓慢漂移的云层；薄雾有低回雾带、露珠与页面边缘淡雾纱。
+  - 氛围只绘制在本机画布、侧栏和页面边缘（Vintage 页面为极轻的金色尘埃与纸边薄雾；Liquid Glass 页面则让天气/昼夜光透入背景）；Settings 可开关或选择天气，偏好写入 `state.json`。
 
 - **多 Space / 多标签页**：每个 Space 维护自己的标签页列表与自己的激活标签；支持新增 Space、切换、关闭标签、后台标签延迟加载（会话恢复时按需加载）。
 - **全新声明式界面语言 AuraUI（`.aui`）**：
@@ -100,29 +110,38 @@ Aura 被拆分为 **3 个独立组件仓库**（各自可独立构建与测试�
   - **DNS 固定（pinning）**：解析 → 校验 → `resolve_to_addrs` 固定连接地址，缓解 DNS rebinding；禁用系统代理避免绕过。
   - 公共来源页面不能访问 localhost / 私有网段 / 链路本地地址；跨源请求不带 Cookie；Cookie 仅保存在内存。
   - 响应体硬上限（文档 2 MiB、API 2 MiB、图片 12 MiB，解压后同样受限）；重定向逐跳校验；图片解码限制尺寸/像素/分配。
-- **完整内置页面**（全部用 AuraUI + TypeLua 写成，和普通页面跑在同一运行时中）：`aura://newtab`、`aura://history`、`aura://bookmarks`、`aura://settings`、`aura://guide`、`aura://search`。
-  - 内置搜索页在运行时并行请求 Wikipedia 与 DuckDuckGo API，由 TypeLua 解析 JSON 并渲染为原生 AuraUI 结果页 —— 无需 HTML。
+- **完整内置页面**（全部用 AuraUI + TypeLua 写成，和普通页面跑在同一运行时中）：`aura://newtab`、`aura://focus`、`aura://history`、`aura://bookmarks`、`aura://settings`、`aura://guide`、`aura://search`。
+  - New Tab：档案馆报头（`AURA ARCHIVE · EST. 1999`、月份期号与日期）、衬线问候标题、搜索卡片、Quick chips、最近旅程/Spaces 双卡片、深墨绿 `MARGINALIA` 副刊卡片（原创每日微语，Material/Glass 下自动切换为主题色卡片）。
+  - **Focus（`aura://focus`）**：AuraUI + TypeLua 编写的 25/5/15 分钟番茄专注钟，支持实时倒计时、暂停/继续/重置、完成提示 toast，以及仅保存在内置 origin 的每日/累计统计（`browser.storage`，`--private` 下不落盘）。
+  - Aura Search 在运行时并行请求 Wikipedia 与 DuckDuckGo API，由 TypeLua 解析 JSON 并渲染为原生 AuraUI 结果页；空查询时展示 Wikipedia / Instant answers / Quiet by design 三张档案卡片。无需 HTML。
 - **会话与数据持久化**：Space、标签页、历史、书签、站点存储、设置原子写入（0600 权限、防损坏/防注入清洗）；`--private` 模式完全不落盘。
 - **演示站点 The Garden**：内置 `aura-demo` 服务器，提供首页、Field Notes（笔记 + `browser.storage` + 持久化）、Plant Explorer（`browser.fetch("/api/plants.json")` + 搜索/过滤）、自定义 404 页面与 JSON API；插画由 `scripts/make_site_art.py` 程序化生成。
 - **企业级能力与安全加固**：
   - **企业策略（Enterprise Policy）**：严格校验的 JSON 策略文件（`AURA_POLICY_FILE` → `<profile>/policy.json` → `/etc/aura/policy.json`）可设置域名黑/白名单（支持 `*.` 通配）、`https_only`、禁用隐私模式、强制主题/设计语言/地域/氛围/天气与 `homepage`；强制在导航、`browser.fetch`、图片、**每一跳重定向**与设置 setter 层生效；非法策略使桌面外壳 fail-closed 拒绝启动。内置 Settings 显示「Managed by your organization」并禁用被锁控件。详见 [docs/enterprise.md](docs/enterprise.md)。
   - **混合内容拦截**：HTTPS 页面无法通过 fetch 或图片请求明文 HTTP 资源（含重定向），在连接前拒绝。
-  - **浏览器特性**：`Ctrl+P` 快速切换器（搜索并跳转标签页/空间/内置页）、`Ctrl+Shift+T` 重新打开最近关闭标签、历史页逐条删除、地址栏 Punycode 国际化域名警示。
-- **测试与文档**：共 125 个单元/集成测试（组件仓库 120 + 本仓库 5）覆盖语言编译、沙箱绕过、企业策略、混合内容、安全策略、引擎生命周期、持久化、设计系统与氛围动画调度；各组件仓库及本仓库均提供相应文档。
+  - **浏览器实用与趣味特性**：`Ctrl+F` 页内查找（全部匹配高亮、当前匹配朱砂焦点框、计数、Enter / Shift+Enter 逐条跳转并自动滚动居中至匹配、Esc 关闭、页面变化自动清理）；`Ctrl+/` 或 `F1` 快捷键手册；`Ctrl+P` 快速切换器（标签页/Space/页面 + 新建并复制地址/查找/重开标签/切换主题/切换侧栏/暂停氛围/键盘快捷手册等 Action，最多 10 项，按相关度排序，模态遮罩阻止点击穿透）；地址栏建议支持 `↑ / ↓` 选择与 Enter 打开；`Ctrl+Shift+T` 重开最近关闭的 20 个标签；历史页逐条删除；`F11` 全屏；`--private` 侧栏显示 `PRIVATE` 印章徽标与标题后缀；地址栏 Punycode（`xn--`）提示；长页面阅读进度黄铜细线。
+- **测试与文档**：共 **131** 个单元/集成测试（组件仓库 126 + 本仓库 5）覆盖语言编译、沙箱绕过、企业策略、混合内容、安全策略、引擎生命周期、持久化、Vintage 设计系统、查找与氛围动画调度；各组件仓库及本仓库均提供相应文档与当前界面截图。
 
 ---
 
 ## 设计语言与氛围
 
-默认外观为 **Light × Material 3 × 和風（淡粉桜）× 本地时间/天气氛围开启**。在 Settings 中可自由组合 **Light / Dark × Material 3 / Liquid Glass × 和風 / Classic / 新中式 / British**，并开关 **Time & weather** 氛围：本地时钟驱动晨昏与月夜星空，和風晴日有缓缓飘落的花瓣；雨天雨滴在玻璃上凝结、拖尾下滑，雪天回旋飘雪，多云与薄雾缓慢流动。氛围只读取设备时钟，不联网、不读取位置。
+默认外观为 **Light × Vintage 1999 × 本地时间/天气氛围开启**。这不是换一套配色，而是从排版、材质、控件轮廓到动效都围绕「复古未来档案馆」重建：
 
-| 和風 · 雨（Material 3） | Liquid Glass · 雨（暗色） |
+- **视觉母题**：20 世纪复古未来主义、年代感纸质档案、天文钟与航海图。Aura 使用完全原创的矢量纹样与调色板，不包含任何第三方美术资源、字体之外的外部图片或网络素材。
+- **材质与层次**：亮色模式为墨绿阅览桌 + 羊皮纸页面 + 深墨绿侧栏与纸面工具栏；暗色模式为近黑墨绿桌面 + 深色纸面 + 黄铜细线。纸卡片有双线内框、四角黄铜菱形、纤维颗粒与旧化暗角；页面水印含星盘、密位刻度、星图连线、半调网点与左下角的新艺术卷须。
+- **排版**：Cormorant Garamond（大标题、计时与统计数字）、Cinzel（铭文大写按钮/徽标/标签）、Plus Jakarta Sans（正文与表单字段）与 Hack（键帽、URL、编号）。编号与档案眉题使用中文/日文/拉丁混排时自动回退到系统 CJK 字体。
+- **控件**：矩形凸版按钮（主按钮朱砂红 + 内嵌细线）、票券式双线输入框、墨绿/朱砂/黄铜开关与方形复选框、带刻度的量规进度条、方形印章 Chip/Badge、中央菱形分隔线、细黄铜滚动条与长页阅读进度细线。
+- **氛围**：本地时间驱动日月与轨道环、星辰与暖灯扫光；Archive Dust 金色尘埃在桌面与纸页边缘漂浮；雨/雪/云/雾按设置叠加。雨夜里有雨丝与滑落水滴，雪天有柔和散景，所有效果仅使用设备时钟，不联网、不读取位置。
+- **可切换外观**：在 Settings 中可改为 **Material 3** 或 **Liquid Glass**，并保留 Light/Dark 与四套地域调色板（Material/Glass 下）。Vintage 1999 始终使用自己的档案调色板。
+
+| Vintage 1999 · Focus（暗色） | Vintage 1999 · Guide（暗色） |
 | --- | --- |
-| ![Sakura rain material](docs/screenshots/garden-rain-sakura.png) | ![Liquid Glass rain dark](docs/screenshots/ambient-rain-glass-dark.png) |
-| Liquid Glass · 夜 | 和風 · Liquid Glass |
-| ![Liquid Glass night](docs/screenshots/ambient-night-glass.png) | ![Japanese Liquid Glass](docs/screenshots/design-japanese-glass.png) |
-| 和風 Sakura · 暗色 New Tab | Settings · Time & weather |
-| ![Sakura dark](docs/screenshots/newtab-sakura-dark.png) | ![Settings ambient](docs/screenshots/settings-ambient.png) |
+| ![Vintage Focus dark](docs/screenshots/vintage-focus-dark.png) | ![Vintage Guide dark](docs/screenshots/vintage-guide-dark.png) |
+| Vintage 1999 · 折叠侧栏 | Vintage 1999 · Space 弹窗 |
+| ![Vintage rail](docs/screenshots/vintage-rail.png) | ![Vintage space popup](docs/screenshots/vintage-space-popup.png) |
+| Vintage 1999 · 页内查找 | Vintage 1999 · 私有会话 |
+| ![Vintage find in page](docs/screenshots/vintage-find.png) | ![Vintage private session](docs/screenshots/vintage-private.png) |
 
 ---
 
@@ -189,6 +208,8 @@ cargo run --release -p aura-demo            # 可加 --port 9000 / --dir site
 - `/api/plants.json`、`/api/echo`（POST）、`/api/health` — JSON API。
 - 任意未知路径 → 404 状态 + 自定义 AuraUI 页面 `404.aui`。
 - 插画位于 `site/assets/`，可以用 `python3 scripts/make_site_art.py` 重新生成。
+
+演示站点本身是普通 AuraUI 文档，不包含外壳特权；在默认 Vintage 1999 下自动继承羊皮纸卡片、墨绿代码/插画框、Cinzel 标签与档案装饰（见上方 Field Notes / Plant Explorer 截图）。
 
 服务器只监听 `127.0.0.1`，严格限制路径穿越/空字节/符号链接逃逸、请求头与请求体大小，适合本地演示；不应作为公网生产服务器使用。
 
@@ -273,7 +294,7 @@ If(when: @(items ~= nil and #items > 0)) {
 | --- | --- |
 | `Text` | `text`（必填，支持位置参数）, `size=16`, `weight=400` 或 `regular/medium/semibold/bold/extrabold`, `color`, `align=start|center|end`, `lineHeight=1.35`, `maxLines`, `italic`, `family=sans|serif|mono`, `letterSpacing` |
 | `Code` | `text`（必填）, `size=13`, `background`, `color`, `radius=12`, `padding=16`；等宽字体、可换行 |
-| `Icon` | `name`（必填，41 个内置矢量图标）, `size=20`, `color` |
+| `Icon` | `name`（必填，46 个内置矢量图标）, `size=20`, `color` |
 | `Image` | `src`（必填，相对页面或绝对 http/https）, `width`, `height`, `fit=cover|contain|fill`, `radius`, `alt` |
 | `Button` | `label`, `icon`, `variant=primary|secondary|outline|ghost|soft|danger`, `size=sm|md|lg`, `width`, `disabled`, `onTap` |
 | `IconButton` | `icon`（必填）, `variant=ghost`, `size`, `tooltip`, `disabled`, `selected`, `onTap` |
@@ -284,7 +305,7 @@ If(when: @(items ~= nil and #items > 0)) {
 | `Spinner` | `size=22`, `color` |
 | `ProgressBar` | `value` (0..1), `color`, `height=6`, `width` |
 | `Badge` | `text`（必填）, `background`, `color`, `size=12` |
-| `Chip` | `text`（必填）, `icon`, `active`, `onTap` |
+| `Chip` | `text`（必填）, `icon`, `active`, `disabled`, `onTap` |
 
 所有组件还接受 `key` 字符串用于在动态列表中保持节点身份（滚动位置、输入焦点等以节点 id 为键）。图标名清单见 `repos/aui/crates/aura-aui/src/widget.rs` 的 `ICONS`。
 
@@ -297,7 +318,7 @@ Text("Hello", color: @(theme.text))
 Card(gradient: @({theme.accentSoft, theme.surface})) { ... }
 ```
 
-可用键：`bg`, `surface`, `surface2`, `text`, `muted`, `border`, `accent`, `accentSoft`, `accentInk`, `warm`, `danger`, `onAccent`, `sky`。内置的 Settings 页面可在亮/暗主题间切换，所有页面（包括远程页面）会自动用新主题重新渲染。
+可用键：`bg`, `surface`, `surface2`, `text`, `muted`, `border`, `accent`, `accentSoft`, `accentInk`, `warm`, `danger`, `onAccent`, `sky`。默认 Vintage 1999 的取值见 [AuraUI 语言文档](https://github.com/aura-browser/aui/blob/main/docs/aui-language.md#7-主题令牌)（亮色纸面 `#EFE4CC` / 墨绿文字 `#20261F` / 朱砂 `#A43A28` / 黄铜 `#AD8647`；暗色 `#111917` / `#EFE4CC` / `#D15E43`）。Settings 可切换 Light/Dark、Vintage 1999 / Material 3 / Liquid Glass 与地域调色板，所有页面（包括远程页面）会自动用新主题重新渲染，所有 `theme` 引用与内建页面同步更新。
 
 完整参考见 [AuraUI 语言文档](https://github.com/aura-browser/aui/blob/main/docs/aui-language.md)。
 
@@ -326,7 +347,7 @@ line 9:9  type '42' is not assignable to type 'string'  [TL3010]
   - `browser.time()`, `browser.now()`（`{ timestamp, year, month, day, hour, minute, second, weekday, date }`）, `browser.encode(text)`（URL 百分号编码）。
   - 仅有内置 `aura://` 页面才会获得 `browser.internal.*` 与 `browser.toast(text)`。
 
-`browser.internal`（仅内置页面）：`tabs()`, `spaces()`, `history(query?)`, `bookmarks()`, `settings()`, `stats()`, `open(url, newTab?)`, `closeTab(id)`, `activateTab(id)`, `switchSpace(id)`, `addBookmark(title, url)`, `removeBookmark(id)`, `clearHistory()`, `clearCookies()`, `clearStorage()`, `setTheme("light"|"dark")`。
+`browser.internal`（仅内置页面）：`tabs()`, `spaces()`, `history(query?)`, `bookmarks()`, `settings()`, `stats()`, `open(url, newTab?)`, `closeTab(id)`, `activateTab(id)`, `switchSpace(id)`, `addBookmark(title, url)`, `removeBookmark(id)`, `clearHistory()`, `clearCookies()`, `clearStorage()`, `setTheme("light"|"dark")`, `setUiStyle("vintage"|"material"|"glass")`, `setRegion("classic"|"chinese"|"japanese"|"british")`, `setAmbient(bool)`, `setWeather("auto"|"clear"|"rain"|"snow"|"cloudy"|"mist")`, `removeHistory(url, visitedAt)`。`settings()` 返回 `{ theme, style, region, ambient, weather, managed, policySummary, locks }`；受管策略可锁定任意外观/氛围项。`browser.toast(text)` 仅内置页可用（1–220 字符）。
 
 > TypeLua 的 `import` / 跨文件模块在当前的单文件页面模型下不可用（编译器会报 `TL4002`）；每个页面是自包含的 `.aui` 文档。TypeLua 的语言特性（类型、泛型、类、枚举、接口、宏、`defer`、`async/await`、`spawn`、`chan<T>`、`select` 等）仍然可用（并发调度器在沙箱内工作，且同样受时间/内存预算约束）。
 
@@ -336,28 +357,32 @@ line 9:9  type '42' is not assignable to type 'string'  [TL3010]
 
 ## 浏览器外壳与快捷键
 
-![Space 弹窗](docs/screenshots/space-popup.png)
-![折叠后的侧栏](docs/screenshots/collapsed-rail.png)
+![Space 弹窗](docs/screenshots/vintage-space-popup.png)
+![折叠后的侧栏](docs/screenshots/vintage-rail.png)
 
-- 左侧栏：地域品牌徽记（Classic 叶形光球 / 新中式「雅」印章 / 和風「和」印章 / British 王冠徽章）、Space 切换卡片与弹窗、当前 Space 的标签页列表（支持滚动、加载中旋转指示、关闭按钮）、New Tab、底部 History / Bookmarks / Settings 入口；外观随 Material / Liquid Glass 与地域审美变化。
-- 外观设置：默认 Light / Material 3 / 和風（淡粉桜）；Settings 中可切换 Light/Dark、Design language（Material / Liquid Glass）、Regional palette（和風 / Classic / 新中式 / British），持久化到 `state.json` 并即时重渲染所有页面与外壳。
-- 氛围设置：Settings 的「Time & weather」卡片可开关本地时间/天气氛围（默认开启）并选择 Auto / Clear / Rain / Snow / Cloudy / Mist 天气心情；和風晴日会飘落少量樱花瓣；本地时钟只取设备时间，不发起网络请求也不读取位置。
-- 快速切换器（`Ctrl+P`）：居中的搜索面板，实时过滤打开的标签页（含其他 Space）、Space、内置页面与「新建标签」动作；支持方向键选择、Enter 打开、Esc/点击外部关闭。
-- 受管策略：Settings 顶部显示「Managed by your organization」及策略摘要；被策略锁定的按钮/开关显示禁用状态；地址栏对被策略拦截的页面显示专门错误页；Punycode 国际化域名显示警示图标与提示。
-- 历史页：支持逐条删除记录（垃圾桶按钮，经 TypeLua 内部动作进入引擎队列），同时保留搜索与两步确认清空全部。
-- 折叠后变为 64px 的图标轨道：Space 圆点、标签页徽标、新建 Space / 新建标签、底部入口与展开按钮。
-- 顶部工具栏：后退 / 前进 / 刷新（加载时显示旋转环）组成胶囊、地址栏（HTTPS 锁 / HTTP 提示 / `aura://` 星标、输入时高亮焦点环与历史/书签建议）、书签星标。
-- 地址栏行为：像 Arc 一样去掉 `https://` 显示；输入支持裸域名（`example.com`）、本地地址（`127.0.0.1:8787`、`localhost:8787` 自动 `http://`）、显式 `http(s)://`、`aura://...`，其余视为搜索（`aura://search?q=...`）；`file:`、`javascript:` 等协议会被明确拒绝。
-- 页面状态：加载中卡片（旋转环 + 目标主机）、错误卡片（网络 / 超时 / 非 AuraUI 内容 / 编码 / 编译 / 脚本 / 渲染 / 受限地址，编译错误显示诊断代码块）、正常页面卡片（圆角、阴影、裁剪、滚动条、无边框沉浸感）。
-- Toast 提示（书签、清理数据、脚本错误等，自动淡出）。
-- 启动时自动恢复上次会话（Space、标签页、激活页），只加载当前激活标签，其余后台标签在首次切换时加载。
+- **侧栏（墨绿账本面板）**：悬浮于深色画布上的墨绿账本，带黄铜双线框、星盘水印与纸纤维颗粒；顶部为星盘/罗盘徽记、Cormorant 字标与 `◆ ARCHIVE` 标签；当前 Space 卡片为黄铜圆章 + 切角纹章；标签列表使用衬线标题、方形图标徽章与朱砂左侧标记；底部 History / Bookmarks / Settings 为 Cinzel 大写导航。折叠后成为 64px 图标轨道，Space 徽章保留墨绿圆章、衬线首字母与颜色宝石，当前标签以黄铜框高亮。
+- **私有会话**：`--private` 时侧栏品牌旁显示带 `eye-off` 图标的 `PRIVATE` 印章胶囊，折叠态显示角标，窗口标题追加 `(Private)`；不读写磁盘。
+- **纸面工具栏**：三块票券式纸面板（导航、衬线地址栏、星标）带双线内框与切角；安全图标区分 `aura://` / HTTPS / 明文 HTTP，地址字体为 Cormorant；`xn--` Punycode 域名会显示警示图标与组合提示。
+- **地址栏建议**：输入时在下方浮出书签/历史建议（最多 6 条）与搜索/打开行；建议面板采用双线纸面板，当前选中行使用墨绿底 + 黄铜细线 + 羊皮纸文字；支持鼠标点击、`↑ / ↓` 选择、`Enter` 打开选中项或直接提交输入；`Esc` 取消。
+- **快速切换器（`Ctrl+P`）**：带模态遮罩的全屏前景层（阻止点击穿透），居中的双线纸面板 + 衬线输入框；按相关度过滤标签页（含其他 Space）、Space、内置页面（含 Focus timer）与动作：
+  - New tab、Find in page、Reopen closed tab、Copy page address、Toggle sidebar、切换明暗主题、暂停/恢复氛围、Keyboard shortcuts；受管策略锁定的主题/氛围动作会被隐藏。
+  - 方向键选择、Enter 执行、Esc 或点击面板外关闭（点击外部不再触发底层页面控件）。选中行动作为墨绿底/黄铜框/羊皮纸文字，悬停为浅纸色，二者可区分。
+- **快捷键手册（`Ctrl+/`、`F1` 或侧栏键盘按钮）**：纸面巨幅手册，分「Navigation & page」「Tabs & spaces」「Tools & overlays」三栏，键帽使用等宽打字机字体，附 Focus 推荐卡；`Esc`、`F1`、`Ctrl+/` 或点击外部/关闭按钮关闭。
+- **页内查找（`Ctrl+F`）**：右上角纸质查找栏（衬线输入框、等宽匹配计数、上/下/关闭按钮）；输入即高亮所有文本匹配（淡黄铜洗色）与当前匹配（朱砂描边焦点），`Enter` / `Shift+Enter` 或按钮切换并调用 `reveal_widget` 将匹配滚动到视口约 42% 位置；切换到其他标签/URL 自动关闭；长页面顶部有黄铜阅读进度细线。
+- **Focus 专注页（`aura://focus`）**：从 New Tab chip、Settings、Guide、快速切换器或策略 `homepage` 打开；25/5/15 分钟预设、实时秒表、暂停/继续/重置、完成 toast 与本地每日/累计统计；运行中锁定模式切换。
+- **设置 / 受管策略**：Settings 使用「Preferences · Vol. I」报头、三张设计语言预览、Vintage 下禁用的地域调色板区、Time & weather 与隐私数据卡片。企业策略生效时顶部显示带朱砂印章的「Managed by your organization」与策略摘要，被锁定控件显示禁用态；非法策略使 `aura` 拒绝启动（exit 1）。
+- **历史页**：搜索、逐条删除（垃圾桶 IconButton，经 `browser.internal.removeHistory`）、两步确认清空全部；空状态与列表均为纸面档案样式。
+- **加载 / 错误 / Toast**：加载卡与错误卡使用带纸张水印的档案卡；错误页有双环星盘徽章、Cormorant 标题与衬线说明（缺失 aura 页面会列出 `newtab/focus/history/bookmarks/settings/guide/search`）；编译诊断放在墨绿代码块中。Toast 为底部居中的墨绿票券，左侧朱砂菱形、黄铜边框与衬线文字。
+- **启动恢复**：自动恢复上次会话（Space、标签页、激活页），仅加载当前激活标签；`Ctrl+Shift+T` 重开最近关闭的 20 个标签。
 
 | 快捷键 | 功能 |
 | --- | --- |
 | `Ctrl+L` / `Ctrl+K` | 聚焦并全选地址栏 |
 | `Ctrl+T` | 新建标签页 |
 | `Ctrl+Shift+T` | 重新打开最近关闭的标签页（本会话最多记住 20 个） |
-| `Ctrl+P` | 打开快速切换器：搜索并跳转标签页 / Space / 内置页面 |
+| `Ctrl+P` | 打开快速切换器（标签页 / Space / 页面 / 动作） |
+| `Ctrl+F` | 页内查找；`Enter` 下一匹配、`Shift+Enter` 上一匹配；`Esc` 关闭 |
+| `Ctrl+/` 或 `F1` | 打开/关闭快捷键手册 |
 | `Ctrl+W` | 关闭当前标签页 |
 | `Ctrl+R` / `F5` | 刷新 |
 | `Ctrl+D` | 收藏 / 取消收藏当前页 |
@@ -365,7 +390,10 @@ line 9:9  type '42' is not assignable to type 'string'  [TL3010]
 | `Alt+←` / `Alt+→` | 后退 / 前进 |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | 在当前 Space 的标签页间循环 |
 | `Ctrl+1..9` | 跳到当前 Space 的第 N 个标签页 |
-| `Esc` | 关闭弹窗 / 取消地址栏编辑 |
+| `↑` / `↓` | 地址栏建议或快速切换器中移动选择 |
+| `Enter` | 提交地址栏 / 打开选中的建议或切换器结果 |
+| `F11` | 切换全屏 |
+| `Esc` | 取消地址栏编辑 / 关闭快速切换器、快捷键手册、查找栏或 Space 弹窗 |
 | 滚轮 / `PageUp` `PageDown` `Space` `Home` `End` `↑` `↓` | 滚动页面（指针悬停的滚动区域优先，最内层优先） |
 
 ---
@@ -441,20 +469,20 @@ Aura 由三个组件仓库 + 组合外壳构成（详见 [docs/architecture.md](
 每个仓库都可以独立测试；组合仓库另验证演示站点与示例页面：
 
 ```bash
-# 组件仓库（各自是独立的 Cargo workspace，共 120 个测试）
-(cd repos/aui && cargo test)      # 26：解析器、代码生成、组件 schema、约束布局、主题/地域调色板
-(cd repos/logic && cargo test)    # 35：TypeLua 类型擦除/诊断、沙箱与预算绕过、运行时/引擎契约
-(cd repos/browser && cargo test)  # 59：企业策略、混合内容、URL/Cookie/CORS/私有网段、本地 HTTP、页面/浏览器引擎/设置持久化
+# 组件仓库（各自是独立的 Cargo workspace，共 126 个测试）
+(cd repos/aui && cargo test)      # 28：解析器、代码生成、组件 schema、约束布局、Vintage 主题令牌、查找/滚动辅助
+(cd repos/logic && cargo test)    # 37：TypeLua 类型擦除/诊断、沙箱与预算绕过、运行时/引擎契约、toast
+(cd repos/browser && cargo test)  # 61：企业策略（含 vintage）、混合内容、URL/Cookie/CORS/私有网段、本地 HTTP、页面/浏览器引擎/设置持久化
 
 # 组合仓库（5 个测试：3 个氛围/时钟单元测试 + 演示站点与示例的 2 个测试）
 cargo test --workspace
 ```
 
-- `repos/aui`：解析器（参数/列表/颜色/字符串插值/Lua 感知扫描/`If`/`ForEach`/`script` 行号）、代码生成（主属性映射、控制器、错误位置等）、Widget schema（41 图标、属性表）、约束布局引擎（Page 居中/滚动范围、Row/Expanded/Spacer、Wrap 换行、Stack/Positioned）。
+- `repos/aui`：解析器（参数/列表/颜色/字符串插值/Lua 感知扫描/`If`/`ForEach`/`script` 行号）、代码生成（主属性映射、控制器、错误位置等）、Widget schema（46 图标、属性表、Chip disabled）、约束布局引擎（Page 居中/滚动范围、Row/Expanded/Spacer、Wrap 换行、Stack/Positioned）、Vintage 与 Material/Glass × 地域调色板互异/回环测试、`find_widgets` 文本匹配与 `reveal_widget` 滚动定位测试。
 - `repos/logic`：`aura-tlua` 的类型擦除、类型错误诊断、类/枚举输出、NUL 拒绝、缓存；`aura-logic` 的 AuraUI→TypeLua→Lua 管线与行号映射、渲染状态、`If`/`ForEach`、回调、fetch 队列与结果投递、JSON 往返、沙箱删减、属性/树校验、内存炸弹、无限循环（加载/渲染/回调）、协程逃逸、`pcall`/`xpcall`/`__close` 绕过、TypeLua 并发预算、定时器上限、存储配额、内部 API 隔离、策略快照与 `removeHistory` 动作。
-- `repos/browser`：`aura-net` 的私有 IP 分类、URL 策略、MIME、请求头规则、Cookie 作用域/过期/配额、**混合内容拦截**、**UrlGuard 初始请求/重定向阻断**，本地 HTTP 测试服务器验证重定向循环与非法协议、响应上限、凭据 URL 拒绝、私有网段阻断（请求不发出）、CORS 同源/跨源/预检/暴露头、跨源不带 Cookie、图片解码与限制、网络错误路径；`aura-browser` 的无头浏览器集成测试（本地 AuraUI 测试站点）：标签页渲染与输入/点击回调、重定向、类型错误行映射、非 AuraUI 内容拒绝、脚本错误页、异步 fetch、存储作用域与重载持久化、远程页面不能导航到内部页面、弹窗手势限制、定时器、图片加载缓存、Space/标签生命周期、会话持久化与恢复、损坏与恶意 `state.json` 清洗、历史/书签内置页实时数据、前进/后退、**企业策略强制设置/锁定、导航与 fetch/图片阻断、受管 Settings 横幅、配置文件加载与非法策略拒绝、重新打开关闭标签、逐条删除历史**。
-- 组合仓库 `aura-demo`：站点所有 `.aui` 页面编译/加载/渲染，完成 Plant Explorer 的 fetch 结果状态渲染验证，全部示例页面编译/渲染。
-- UI 外壳在 Xvfb（`LIBGL_ALWAYS_SOFTWARE=1`）下实际启动，通过 `xdotool` 驱动点击/输入/滚轮/快捷键进行人工与截图验证（`docs/screenshots/`）。
+- `repos/browser`：`aura-net` 13 个单元/11 个本地 HTTP 集成测试——私有 IP 分类、URL 策略、MIME、请求头规则、Cookie 作用域/过期/配额、**混合内容拦截**、**UrlGuard 初始请求/重定向阻断**、重定向循环与非法协议、响应上限、凭据 URL 拒绝、私有网段阻断（请求不发出）、CORS 同源/跨源/预检/暴露头、跨源不带 Cookie、图片解码与限制、网络错误路径；`aura-browser` 13 个单元 + 25 个无头集成测试（本地 AuraUI 测试站点）：标签页渲染与输入/点击回调、重定向、类型错误行映射、非 AuraUI 内容拒绝、脚本错误页、异步 fetch、存储作用域与重载持久化、远程页面不能导航到内部页面、弹窗手势限制、定时器、Focus 计时器启动/暂停/重置与完成 toast、图片加载缓存、Space/标签生命周期、会话持久化与恢复、损坏与恶意 `state.json` 清洗、历史/书签内置页实时数据、前进/后退、**企业策略强制设置/锁定（Vintage/Material/Glass）、导航与 fetch/图片阻断、受管 Settings 横幅、配置文件加载与非法策略拒绝、重新打开关闭标签、逐条删除历史**。
+- 组合仓库 `aura-demo`：站点所有 `.aui` 页面编译/加载/渲染，完成 Plant Explorer 的 fetch 结果状态渲染验证，全部示例页面编译/渲染；`aura-ui` 的 3 个氛围/时钟单元测试（`Weather::parse` 严格回退、`Mood` 权重和、重绘调度与确定性哈希）覆盖天气与时间基础。
+- UI 外壳在 Xvfb（`LIBGL_ALWAYS_SOFTWARE=1`）下实际启动，通过 `xdotool` 驱动点击/输入/滚轮/快捷键进行人工与截图验证（`docs/screenshots/` 中全部截图为当前 Vintage 1999 默认外观与备用 Material/Glass 风格实机截图）。
 
 ---
 
@@ -464,7 +492,7 @@ cargo test --workspace
 .
 ├── Cargo.toml                     # 组合工作区（成员仅 app crates；exclude = ["repos"]）
 ├── crates/
-│   ├── aura-ui/                   # eframe/egui Arc 风格桌面外壳（binary: aura）
+│   ├── aura-ui/                   # eframe/egui Vintage 1999 档案馆外壳（binary: aura）
 │   │   ├── src/main.rs            # CLI、窗口、应用图标
 │   │   └── src/app.rs             # 侧栏/轨道、工具栏、地址建议、Space 弹窗、错误/加载视图、toast、PageHost
 │   └── aura-demo/                 # `aura-demo` 静态 + JSON API 演示服务器；tests/site_pages.rs
@@ -482,7 +510,7 @@ cargo test --workspace
 │   │   └── docs/scripting.md
 │   ├── browser/                   # 仓库 3：浏览器引擎 + 网络层
 │   │   ├── crates/aura-browser/   # 状态机、Space/标签/历史/书签/存储、工作线程、内置页面、持久化
-│   │   │   └── src/pages/*.aui    # newtab / history / bookmarks / settings / guide / search
+│   │   │   └── src/pages/*.aui    # newtab / focus / history / bookmarks / settings / guide / search
 │   │   ├── crates/aura-net/       # HTTP(S)、DNS 固定、CORS、SSRF/私有网段、Cookie、图片解码
 │   │   └── docs/architecture.md
 │   └── TypeLua/                   # 上游 TypeLua + 已提交的 cmd/aura-tlua-bridge/main.go
@@ -512,10 +540,10 @@ Aura 是一个有明确取舍的“新平台浏览器”，以下限制是有意
 
 - **不渲染 HTML/CSS/JavaScript**。访问普通网站会得到“This isn't an AuraUI page”的说明页。没有搜索代理时，普通 Web 内容不可读；Aura 自带基于公开 JSON API 的原生搜索页作为替代体验。
 - **单文件 TypeLua 页面**：不支持 `import`/跨文件模块（会给出明确编译错误）；没有 `io`/`os` 时钟（`browser.time()` / `browser.now()` 可用）。TypeLua 并发原语可用，但只应在页面自己的 VM 中运行。
-- **没有下载/上传/表单文件选择、开发者工具、扩展、密码管理、书签文件夹、标签拖拽排序、历史逐条删除**（可清空历史/存储/Cookie/书签/单条书签）；`Ctrl+F` 页内查找未实现。
+- **尚未实现**：下载/上传/表单文件选择、开发者工具、扩展、密码管理、书签文件夹、标签拖拽排序、页面缩放、打印与阅读列表；历史支持逐条删除与清空，但不支持导入/导出。Vintage 1999 是默认美术风格，Material 3 / Liquid Glass 与地域调色板作为可切换的替代外观继续保留。
 - **网络代理**被有意禁用（`no_proxy`）以保证 DNS 固定与私有网段策略；TLS 使用 rustls + webpki 根证书。
 - **跨平台**：代码为可移植的 Rust，但在本环境（Linux arm64）验证；`repos/logic/vendor/tlua/libtlua.a` 需在目标平台重建；CJK 回退字体会尝试常见系统路径（可用 `AURA_CJK_FONT` 指定）。
-- 文本均使用 egui 的字体栈渲染；`sans` 斜体没有单独捆绑斜体字重（`serif` 与 `mono` 支持 `italic`）。
+- 文本均使用 egui 的字体栈渲染；Vintage 正文使用 Cormorant Garamond / Cinzel / Plus Jakarta Sans（CJK 自动回退系统字体），`serif` 与 `mono` 支持 `italic`，无衬线体没有单独捆绑斜体字重。
 - 某些罕见布局组合（例如在没有确定尺寸的 `Stack` 中大量使用 `Positioned` 的四边约束）可能需要显式 `width`/`height`。
 
 ---
@@ -526,6 +554,7 @@ Aura 是一个有明确取舍的“新平台浏览器”，以下限制是有意
 - [TypeLua](https://github.com/types-lua/TypeLua)（MIT）：类型化 Lua 语言与编译器（Go）。logic 仓库的 `vendor/tlua/libtlua.a` 由其中 `scripts/build-tlua-bridge.sh` 构建上游 TypeLua 仓库中的 `cmd/aura-tlua-bridge/main.go`（链接其 `internal/compiler`）生成。
 - [mlua](https://github.com/mlua-rs/mlua)（MIT）与 Lua 5.4（MIT）。
 - [egui / eframe / epaint](https://github.com/emilk/egui)（MIT/Apache-2.0）、[reqwest](https://github.com/seanmonstar/reqwest)（MIT/Apache-2.0）、[rustls](https://github.com/rustls/rustls)、[image](https://github.com/image-rs/image)、[url](https://github.com/servo/rust-url)、[serde](https://serde.rs)、[chrono](https://github.com/chronotope/chrono)、[crossbeam](https://github.com/crossbeam-rs/crossbeam) 等。
-- 字体：[Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans)（SIL OFL 1.1）、[Instrument Serif](https://github.com/Instrument/instrument-serif)（SIL OFL 1.1）；许可证文本位于 `repos/aui/assets/fonts/`。
+- 字体：[Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans)、[Instrument Serif](https://github.com/Instrument/instrument-serif)、[Cormorant Garamond](https://github.com/CatharsisFonts/Cormorant)、[Cinzel](https://github.com/NDISCOVER/Cinzel) 与 Liberation Serif，均为 SIL Open Font License 1.1；许可证文本与静态实例位于 `repos/aui/assets/fonts/`。Cormorant 实例将数字重映射为等高数字（lining figures）以保证统计/时间可读性。
+- 复古未来档案馆（Vintage 1999）视觉方向受 20 世纪复古未来主义与年代感档案美学启发；所有调色板、星盘/罗盘/卷须/边框/纸纹等纹样和界面布局均为本项目原创的 Rust/egui 程序化绘制，不包含任何受版权保护的第三方游戏美术、标识或提取素材。
 - 图标全部是在 24×24 网格上手写的矢量笔画（`repos/aui/crates/aura-aui-render/src/icons.rs`），没有使用图标字体或远程图标资源。
 - 演示站点插画由 `scripts/make_site_art.py`（Pillow）程序化绘制生成。

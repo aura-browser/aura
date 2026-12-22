@@ -77,7 +77,7 @@ IPv4 被归类为私有/本地/保留的网段：`0.0.0.0/8`、`10/8`、`100.64/
 - **氛围与时间**：环境效果只使用设备本地时钟与白名单内的 `ambient`（bool）与 `weather`（`auto`/`clear`/`rain`/`snow`/`cloudy`/`mist`）设置；不发起任何网络请求，不请求地理位置权限，粒子状态为纯确定性函数（无外部输入）。
 - **动作队列**：每个动作携带来源标签与来源 generation。`Navigate`/`Open`/`Back` 在来源页存在时处理；`SetTitle`/存储/fetch 要求 generation 与当前一致（页面已经跳走或重载后，旧动作自动失效）；`Toast`/`Internal` 还要求来源页是内置页。队列上限 1024，`settle` 有轮次上限，避免脚本制造无限动作/渲染循环（画面错误/超时仍会被捕获）。
 - **标签页标题**：清理控制字符、折叠空白、截断 200 字符；URL 进入历史/书签/存储前校验协议与长度；站点存储按 origin 隔离。
-- **会话恢复输入**：`state.json` 的解析结果通过 `restore_state` 清洗：只接受 `http/https` 或已知 `aura://` URL；丢弃非法/重复 ID；修复 Space/标签关系；过滤 `file:`/`javascript:` 历史与书签；丢弃非法 origin 的存储；限制所有数量与字节；主题、界面风格、地域、氛围开关与天气白名单；未知天气回退 `auto`、氛围默认开启。`malicious_state_file_is_sanitized`、`design_style_and_region_persist_and_rerender_internal_pages` 与 `ambient_weather_settings_default_on_and_persist` 测试覆盖。
+- **会话恢复输入**：`state.json` 的解析结果通过 `restore_state` 清洗：只接受 `http/https` 或已知 `aura://` URL；丢弃非法/重复 ID；修复 Space/标签关系；过滤 `file:`/`javascript:` 历史与书签；丢弃非法 origin 的存储；限制所有数量与字节；主题、界面风格（`vintage`/`material`/`glass`）、地域、氛围开关与天气白名单；未知天气回退 `auto`、未知风格回退 `vintage`、氛围默认开启。`malicious_state_file_is_sanitized`、`design_style_and_region_persist_and_rerender_internal_pages` 与 `ambient_weather_settings_default_on_and_persist` 测试覆盖（默认 `ui_style = vintage`；未知值回退；Vintage 不读取地域调色板但仍校验/锁定区域设置以兼容 Material/Glass 切换）。
 - **状态文件 I/O**：大小上限 32 MiB；写入先写同目录临时文件并 `sync_all`，再 `rename` 原子替换；Unix 权限 0700/0600；路径固定为 `<data-dir>/state.json`（`--data-dir` 由本机用户提供）。
 
 ## 5. 构建与依赖
@@ -109,12 +109,13 @@ cargo test --workspace
 - 隔离与配额：`internal_api_is_absent_on_remote_pages`、`storage_respects_quota_and_is_origin_scoped_in_engine`、`remote_pages_cannot_navigate_to_internal_pages`、`popups_need_a_user_gesture`。
 - 网络：`private_ip_classification_is_conservative`、`local_origin_uses_literal_names_not_dns`、`validates_urls_strictly`、`header_rules`、`cors_headers_are_filtered`、`api_fetch_blocks_public_pages_from_reaching_localhost`、`api_fetch_enforces_same_origin_and_cors`、`api_fetch_same_origin_sends_cookies_and_cross_origin_does_not`、`image_fetch_decodes_png_and_respects_limits`、`document_fetch_follows_redirects_and_sets_cookies`、`document_fetch_stops_redirect_loops_and_rejects_bad_schemes`、`document_fetch_caps_non_aui_peek_and_aui_body`、`document_rejects_credentials_in_url`、`network_error_paths_are_clean`、Cookie 单元测试 5 个。
 - 状态/持久化：`corrupt_state_file_is_ignored_safely`、`malicious_state_file_is_sanitized`、`session_persists_tabs_history_bookmarks_and_storage`、`design_style_and_region_persist_and_rerender_internal_pages`、`ambient_weather_settings_default_on_and_persist`、`reopen_closed_tab_and_remove_history_entry`。
-- 企业策略与混合内容：`policy::tests::*`（默认值、主机模式、严格 schema/枚举、https_only、主页冲突、符号链接/超大文件）、`enterprise_policy_forces_settings_blocks_navigation_and_shows_managed_banner`、`enterprise_policy_allows_listed_hosts_and_blocks_fetches_and_images`、`profile_policy_file_is_loaded_and_bad_files_are_reported`、`mixed_content_is_blocked_for_https_pages`、`url_guard_blocks_before_network_and_on_redirects`、`internal_policy_snapshot_is_exposed`。
+- 企业策略与混合内容：`policy::tests::*`（默认值、主机模式、严格 schema/枚举、`vintage` 风格策略值与摘要、https_only、主页冲突、符号链接/超大文件）、`enterprise_policy_forces_settings_blocks_navigation_and_shows_managed_banner`、`enterprise_policy_allows_listed_hosts_and_blocks_fetches_and_images`、`profile_policy_file_is_loaded_and_bad_files_are_reported`、`mixed_content_is_blocked_for_https_pages`、`url_guard_blocks_before_network_and_on_redirects`、`internal_policy_snapshot_is_exposed`。
+- 界面与主题：`region_palettes_are_distinct_and_well_formed`、`style_names_round_trip`（Vintage 默认/回环、未知回退）、`all_internal_pages_compile_and_render`、`focus_page_renders_and_runs_a_countdown_timer`、`design_style_and_region_persist_and_rerender_internal_pages`。
 
 ## 7. 已知限制与未来工作
 
 - **只读公开接口的单文件脚本**：没有 `require`/模块，页面不能加载第三方 TypeLua 库；这同时消除了供应链脚本风险，也限制了可复用性。
-- **图片/字体**：远程页面只能加载位图（PNG/JPEG/WebP/GIF），不能加载 SVG（潜在脚本向量）或远程字体。字体只能使用内置字体或系统 CJK 回退。
+- **图片/字体**：远程页面只能加载位图（PNG/JPEG/WebP/GIF），不能加载 SVG（潜在脚本向量）或远程字体。字体只能使用内置字体（编译进二进制的 OFL 字体）或系统 CJK 回退；Vintage 的纸纹、星盘、半调、卷须与边框全部是本地矢量绘制，不增加任何网络或文件读取面。
 - **CORS 细节**：凭据模式永远为“省略”；不支持 `Access-Control-Allow-Credentials` 或私有网络访问（PNA）预检的完整语义；跨源非简单请求不允许跟随重定向（更严格但更安全）。
 - **DNS 固定缓存**：同一 `(host, port, addrs)` 的 Client 最多复用 30 秒；若 DNS 记录变化，最长 30 秒后生效（不会在校验后悄悄换地址）。
 - **系统代理**被禁用；需要代理的用户目前无法联网。

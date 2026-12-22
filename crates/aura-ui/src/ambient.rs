@@ -222,9 +222,34 @@ impl Ambient {
             Weather::Clear | Weather::Auto => {}
         }
 
+        if theme.is_vintage() {
+            // Archive dust / gold embers drifting on the dark desk.
+            self.paint_dust(&p, full, theme, if theme.dark { 26 } else { 22 }, 0x1999);
+            if self.weather.resolved() == Weather::Clear || self.weather.resolved() == Weather::Auto
+            {
+                // Slow, barely-there sweep of warm lamp light across the desk.
+                let sweep = ((self.time as f32 * 0.035).sin() * 0.5 + 0.5).clamp(0.0, 1.0);
+                paint_soft_glow(
+                    &p,
+                    Pos2::new(
+                        full.left() + full.width() * (0.10 + 0.80 * sweep),
+                        full.top() + 18.0,
+                    ),
+                    300.0,
+                    if theme.dark {
+                        theme.warm
+                    } else {
+                        Color32::from_rgb(0xE6, 0xC9, 0x8C)
+                    },
+                    20.0 + 14.0 * sweep,
+                );
+            }
+        }
+
         // The Japanese sakura palette gets a few drifting petals in gentle
         // weather; kept very light so they never distract from content.
         if theme.region == RegionStyle::Japanese
+            && !theme.is_vintage()
             && !matches!(weather, Weather::Rain | Weather::Snow)
         {
             let count = if theme.is_glass() { 14 } else { 9 };
@@ -284,7 +309,9 @@ impl Ambient {
                 }
             }
         }
-        if theme.region == RegionStyle::Japanese
+        if theme.is_vintage() {
+            self.paint_dust(&p, panel, theme, 9, 0x71A9);
+        } else if theme.region == RegionStyle::Japanese
             && matches!(
                 self.weather.resolved(),
                 Weather::Clear | Weather::Auto | Weather::Cloudy | Weather::Mist
@@ -297,7 +324,42 @@ impl Ambient {
     /// A whisper of condensation on the outer frame of a glass page card.
     /// Kept within the page padding so it never touches body copy.
     pub fn paint_card_edge(&self, painter: &Painter, card: Rect, radius: f32, theme: &ChromeTheme) {
-        if !self.enabled || !theme.is_glass() || card.width() < 240.0 || card.height() < 200.0 {
+        if !self.enabled || card.width() < 240.0 || card.height() < 200.0 {
+            return;
+        }
+        if theme.is_vintage() {
+            // A restrained drift of archive dust and one soft light wash over
+            // the folio page; kept faint enough to never touch readability.
+            let clip = painter.clip_rect().intersect(card);
+            if clip.is_positive() {
+                let p = painter.with_clip_rect(clip);
+                let sweep = ((self.time as f32 * 0.05).sin() * 0.5 + 0.5).clamp(0.0, 1.0);
+                let warm = if theme.dark {
+                    mix(theme.warm, Color32::WHITE, 0.15)
+                } else {
+                    mix(theme.warm, Color32::WHITE, 0.55)
+                };
+                paint_soft_glow(
+                    &p,
+                    Pos2::new(
+                        card.left() + card.width() * (0.78 - 0.10 * sweep),
+                        card.top() + 28.0,
+                    ),
+                    230.0,
+                    warm,
+                    if theme.dark { 26.0 } else { 20.0 },
+                );
+                if matches!(self.weather.resolved(), Weather::Rain | Weather::Mist) {
+                    // Cool verdigris mist along the outer paper edge.
+                    self.paint_mist(&p, card, theme, 0.14, 0x5A1E);
+                }
+                // Sparse golden/ember dust, deliberately tiny so headline and
+                // body copy stay completely clear.
+                self.paint_dust(&p, card, theme, 12, 0xCA4D);
+            }
+            return;
+        }
+        if !theme.is_glass() {
             return;
         }
         let weather = self.weather.resolved();
@@ -353,7 +415,9 @@ impl Ambient {
     }
 
     fn sky_tint(&self, theme: &ChromeTheme, mood: &Mood) -> Color32 {
-        let dark = theme.dark;
+        // The Vintage light theme also has a dark ink-green desk under the
+        // pages, so time-of-day and weather tints use the dark treatment.
+        let dark = theme.dark || theme.is_vintage();
         let clear_tint = weighted_color(&[
             (
                 mood.day,
@@ -484,6 +548,35 @@ impl Ambient {
                 (if theme.dark { 78.0 } else { 72.0 }) * strength,
             );
             if !cloudy && !snow {
+                if theme.is_vintage() {
+                    // An engraved orbit ring and cardinal ticks around a
+                    // brass-gold sun disc.
+                    let ring = with_alpha(theme.warm, clamp_alpha(95.0 * strength));
+                    p.circle_stroke(center, 74.0, Stroke::new(0.9_f32, ring));
+                    p.circle_stroke(
+                        center,
+                        84.0,
+                        Stroke::new(
+                            0.7_f32,
+                            with_alpha(theme.warm, clamp_alpha(48.0 * strength)),
+                        ),
+                    );
+                    for k in 0..12 {
+                        let ang = k as f32 * TAU / 12.0;
+                        let (sr, cr) = (ang.sin(), ang.cos());
+                        let inner = if k % 3 == 0 { 66.0 } else { 70.0 };
+                        p.line_segment(
+                            [
+                                Pos2::new(center.x + inner * cr, center.y + inner * sr),
+                                Pos2::new(center.x + 80.0 * cr, center.y + 80.0 * sr),
+                            ],
+                            Stroke::new(
+                                if k % 3 == 0 { 1.1_f32 } else { 0.7_f32 },
+                                with_alpha(theme.warm, clamp_alpha(90.0 * strength)),
+                            ),
+                        );
+                    }
+                }
                 paint_soft_glow(
                     p,
                     center,
@@ -491,12 +584,29 @@ impl Ambient {
                     mix(warm, Color32::WHITE, 0.6),
                     120.0 * strength,
                 );
-                let disc = mix(theme.warm, Color32::WHITE, 0.62);
+                let disc = if theme.is_vintage() {
+                    mix(Color32::from_rgb(0xE8, 0xC0, 0x74), theme.warm, 0.35)
+                } else {
+                    mix(theme.warm, Color32::WHITE, 0.62)
+                };
                 p.circle_filled(
                     center,
                     27.0,
                     with_alpha(disc, clamp_alpha(235.0 * strength)),
                 );
+                if theme.is_vintage() {
+                    p.circle_stroke(
+                        center,
+                        27.0,
+                        Stroke::new(
+                            1.2_f32,
+                            with_alpha(
+                                Color32::from_rgb(0xFB, 0xEF, 0xCF),
+                                clamp_alpha(150.0 * strength),
+                            ),
+                        ),
+                    );
+                }
             }
         }
 
@@ -524,6 +634,32 @@ impl Ambient {
                 (if theme.dark { 72.0 } else { 46.0 }) * strength,
             );
             if !cloudy && !snow {
+                if theme.is_vintage() {
+                    let ring = with_alpha(theme.warm, clamp_alpha(86.0 * strength));
+                    p.circle_stroke(center, 62.0, Stroke::new(0.9_f32, ring));
+                    p.circle_stroke(
+                        center,
+                        70.0,
+                        Stroke::new(
+                            0.7_f32,
+                            with_alpha(theme.warm, clamp_alpha(46.0 * strength)),
+                        ),
+                    );
+                    for k in 0..8 {
+                        let ang = k as f32 * TAU / 8.0;
+                        let (sr, cr) = (ang.sin(), ang.cos());
+                        p.line_segment(
+                            [
+                                Pos2::new(center.x + 55.0 * cr, center.y + 55.0 * sr),
+                                Pos2::new(center.x + 64.0 * cr, center.y + 64.0 * sr),
+                            ],
+                            Stroke::new(
+                                0.9_f32,
+                                with_alpha(theme.warm, clamp_alpha(80.0 * strength)),
+                            ),
+                        );
+                    }
+                }
                 p.circle_filled(
                     center,
                     23.0,
@@ -556,6 +692,63 @@ impl Ambient {
             };
         if star_strength > 0.04 {
             self.paint_stars(p, full, theme, star_strength, 0x5712, 46);
+        }
+    }
+
+    fn paint_dust(&self, p: &Painter, rect: Rect, theme: &ChromeTheme, count: u32, seed: u32) {
+        if rect.width() < 24.0 || rect.height() < 24.0 {
+            return;
+        }
+        let t = self.time as f32;
+        let h = rect.height() + 40.0;
+        let w = rect.width();
+        let gold = if theme.dark {
+            Color32::from_rgb(0xE8, 0xCB, 0x8C)
+        } else {
+            Color32::from_rgb(0xF0, 0xD7, 0x9E)
+        };
+        let ember = theme.accent;
+        for i in 0..count {
+            let speed = 6.0 + hash01(i, seed + 1) * 12.0;
+            let sway = 8.0 + hash01(i, seed + 2) * 20.0;
+            let phase = hash01(i, seed + 3) * TAU;
+            // Motes drift upward slowly and wrap at the top.
+            let y = rect.bottom() + 20.0 - (hash01(i, seed + 4) * h + t * speed).rem_euclid(h);
+            let x = rect.left()
+                + 8.0
+                + hash01(i, seed + 5) * (w - 16.0).max(1.0)
+                + (t * 0.30 + phase).sin() * sway
+                + (t * 0.17 + phase * 1.7).sin() * sway * 0.3;
+            let fade = smoothstep(rect.top() - 20.0, rect.top() + 36.0, y)
+                * (1.0 - smoothstep(rect.bottom() - 26.0, rect.bottom() + 20.0, y));
+            if fade <= 0.01 {
+                continue;
+            }
+            let hh = hash01(i, seed + 6);
+            let r = 0.65 + hh * 1.55;
+            let twinkle = 0.70 + 0.30 * (t * (0.5 + hash01(i, seed + 7)) + phase).sin();
+            let base_a = if theme.dark { 110.0 } else { 92.0 };
+            let alpha = clamp_alpha(base_a * fade * twinkle * (0.45 + 0.5 * hash01(i, seed + 8)));
+            if alpha == 0 {
+                continue;
+            }
+            let col = if i % 5 == 0 { ember } else { gold };
+            if i % 7 == 0 && r > 1.25 {
+                // A tiny four-point sparkle for the occasional brighter mote.
+                let c = Pos2::new(x, y);
+                paint_soft_glow(p, c, r * 4.5, col, alpha as f32 * 0.22);
+                let arm = r * 2.6;
+                p.line_segment(
+                    [Pos2::new(c.x - arm, y), Pos2::new(c.x + arm, y)],
+                    Stroke::new(0.8_f32, with_alpha(col, alpha)),
+                );
+                p.line_segment(
+                    [Pos2::new(x, c.y - arm), Pos2::new(x, c.y + arm)],
+                    Stroke::new(0.8_f32, with_alpha(col, alpha)),
+                );
+            } else {
+                p.circle_filled(Pos2::new(x, y), r, with_alpha(col, alpha));
+            }
         }
     }
 

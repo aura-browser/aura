@@ -49,11 +49,11 @@ Aura 内置一个**严格校验、启动时读取**的企业策略层，适合�
 | `https_only` | 布尔 | 拒绝访问非本地目标的明文 `http://`；`localhost`、`*.localhost`、`*.local` 与私有 IP 字面量保留用于本地开发/内网；仍受 `blocked_hosts`/`allowed_hosts` 约束。 |
 | `disable_private_mode` | 布尔 | 禁止 `--private`；桌面外壳启动时检测到该策略会报错退出，不进入隐私会话。 |
 | `force_theme` | `"light"` / `"dark"` | 强制明暗主题并锁定 `setTheme` |
-| `force_ui_style` | `"material"` / `"glass"` | 强制 Material 3 / Liquid Glass 并锁定 `setUiStyle` |
+| `force_ui_style` | `"vintage"` / `"material"` / `"glass"` | 强制 Vintage 1999 / Material 3 / Liquid Glass 并锁定 `setUiStyle`；摘要中分别显示 Vintage 1999 / Material 3 / Liquid Glass |
 | `force_region` | `"japanese"` / `"classic"` / `"chinese"` / `"british"` | 强制地域审美并锁定 `setRegion` |
 | `force_ambient` | 布尔 | 强制环境氛围开关并锁定 `setAmbient` |
 | `force_weather` | `"auto"` / `"clear"` / `"rain"` / `"snow"` / `"cloudy"` / `"mist"` | 强制天气心情并锁定 `setWeather` |
-| `homepage` | 字符串 | 新标签页/首次启动打开的页面：已知 `aura://` 内置页（`newtab`/`history`/`bookmarks`/`settings`/`guide`/`search`）或合法 `http(s)` URL；禁止 URL 内嵌凭据，且必须同时满足本策略的主机与 HTTPS 规则。 |
+| `homepage` | 字符串 | 新标签页/首次启动打开的页面：已知 `aura://` 内置页（`newtab`/`focus`/`history`/`bookmarks`/`settings`/`guide`/`search`）或合法 `http(s)` URL；禁止 URL 内嵌凭据，且必须同时满足本策略的主机与 HTTPS 规则。 |
 
 ## 3. 强制执行位置
 
@@ -63,7 +63,7 @@ Aura 内置一个**严格校验、启动时读取**的企业策略层，适合�
 - **脚本 fetch**：`handle_fetch_action` 检查目标 URL；拒绝时不投递网络任务，页面 `fetch` 回调收到 `{ ok = false, error = "Blocked by policy: …" }`。
 - **图片**：`image_for` 立即返回失败占位（不缓存、不发起请求）。
 - **重定向逐跳**：worker 通过 `aura-net` 的 `fetch_document_guarded` / `fetch_api_guarded` / `fetch_image_guarded` 把策略作为 `UrlGuard` 传入，**每一跳重定向在发出请求前都会重新校验**，因此允许域跳转到被禁止域也会被拦截。CORS 预检同样在策略校验之后。
-- **设置**：强制项覆盖恢复出的 `state.json` 值；对应 `set_*` 方法直接变为无操作。`internal_data_now()` 把 `managed`、`policySummary` 与 `locks` 暴露给内置页面，`aura://settings` 显示「Managed by your organization」横幅并禁用被锁定控件。
+- **设置**：强制项覆盖恢复出的 `state.json` 值；对应 `set_*` 方法直接变为无操作。`ui_style` 可被强制为 `vintage`（默认）、`material` 或 `glass`；`internal_data_now()` 把 `managed`、`policySummary` 与 `locks` 暴露给内置页面，`aura://settings` 显示「Managed by your organization」印章横幅与策略摘要（例如 `design language fixed to Vintage 1999`）并禁用被锁定控件。
 - **主页**：`homepage` 在新建标签与全新配置首次打开时使用；在策略加载阶段就校验它必须符合主机/HTTPS 规则，避免管理员配置出立即被自己策略拦截的主页。
 
 ## 4. 混合内容与重定向安全
@@ -81,7 +81,7 @@ Aura 内置一个**严格校验、启动时读取**的企业策略层，适合�
 
 ## 6. 验证测试
 
-- `aura-browser::policy::tests`：默认策略、模式验证（未知字段、版本、枚举、主机模式、IP 通配、非 ASCII、凭据主页）、HTTPS-only 本地例外、主页与策略冲突、符号链接/超大文件拒绝。
+- `aura-browser::policy::tests`：默认策略、模式验证（未知字段、版本、枚举、`force_ui_style: "vintage"` 与摘要、主机模式、IP 通配、非 ASCII、凭据主页）、HTTPS-only 本地例外、主页与策略冲突、符号链接/超大文件拒绝。
 - `crates/aura-browser/tests/browser.rs`：
   - `enterprise_policy_forces_settings_blocks_navigation_and_shows_managed_banner`
   - `enterprise_policy_allows_listed_hosts_and_blocks_fetches_and_images`
@@ -100,6 +100,8 @@ Aura 内置一个**严格校验、启动时读取**的企业策略层，适合�
 
 ## 8. 界面示例
 
-| 快速切换器（Ctrl+P） | 受管策略下的 Settings |
+| Vintage 快速切换器（Ctrl+P） | 受管策略下的 Settings（Vintage 1999） |
 | --- | --- |
-| ![Quick switcher](screenshots/quick-switcher.png) | ![Managed policy settings](screenshots/managed-policy.png) |
+| ![Quick switcher](screenshots/vintage-switcher.png) | ![Managed policy settings](screenshots/vintage-managed-policy.png) |
+
+策略可强制 `force_ui_style: "vintage"`（或切换 Material/Glass），受管 Settings 会显示策略摘要并禁用被锁定控件。

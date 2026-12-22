@@ -6,16 +6,18 @@ use crate::ambient::Ambient;
 use aura_aui::theme::{RegionStyle, UiStyle};
 use aura_aui::CallbackArg;
 use aura_aui_render::fonts::{
-    install as install_fonts, MONO, SANS_400, SANS_500, SANS_600, SANS_700, SANS_800, SERIF,
-    SERIF_BRITISH, SERIF_BRITISH_BOLD, SERIF_BRITISH_ITALIC, SERIF_ITALIC,
+    install as install_fonts, CAPS, CAPS_BOLD, MONO, SANS_400, SANS_500, SANS_600, SANS_700,
+    SANS_800, SERIF, SERIF_BRITISH, SERIF_BRITISH_BOLD, SERIF_BRITISH_ITALIC, SERIF_ITALIC,
+    SERIF_VINTAGE, SERIF_VINTAGE_BOLD, SERIF_VINTAGE_ITALIC,
 };
 use aura_aui_render::icons::paint_icon;
 use aura_aui_render::motifs::{
-    paint_glass_rim, paint_rounded_gradient, paint_soft_glow, paint_watermark,
+    paint_archive_frame, paint_glass_rim, paint_paper_grain, paint_rounded_gradient,
+    paint_soft_glow, paint_watermark,
 };
 use aura_aui_render::page::{
-    build_page_cache, draw_page, keyboard_scroll, mask_rounded_corners_solid,
-    paint_linear_gradient, paint_soft_shadow, PageCache, PageState,
+    build_page_cache, draw_page, find_widgets, keyboard_scroll, mask_rounded_corners_solid,
+    paint_linear_gradient, paint_soft_shadow, reveal_widget, PageCache, PageState,
 };
 use aura_aui_render::theme::{mix, with_alpha, ChromeTheme};
 use aura_aui_render::{AuiHost, HostImage, ImageInfo, RenderImage};
@@ -45,6 +47,10 @@ fn addr_id() -> Id {
     Id::new(ADDRESS_ID)
 }
 
+fn find_id() -> Id {
+    Id::new("aura-find-input")
+}
+
 fn parse_color(hex: &str) -> Color32 {
     aura_aui_render::theme::hex(hex)
 }
@@ -52,6 +58,16 @@ fn parse_color(hex: &str) -> Color32 {
 /// Serif family for the active regional aesthetic (Liberation Serif for the
 /// British region, Instrument Serif elsewhere).
 fn serif_for(theme: &ChromeTheme, weight: u16, italic: bool) -> FontFamily {
+    if theme.is_vintage() {
+        let name = if italic {
+            SERIF_VINTAGE_ITALIC
+        } else if weight >= 700 {
+            SERIF_VINTAGE_BOLD
+        } else {
+            SERIF_VINTAGE
+        };
+        return FontFamily::Name(name.into());
+    }
     match theme.region {
         RegionStyle::British => {
             let name = if italic {
@@ -68,10 +84,27 @@ fn serif_for(theme: &ChromeTheme, weight: u16, italic: bool) -> FontFamily {
 }
 
 fn brand_font(theme: &ChromeTheme) -> FontFamily {
+    if theme.is_vintage() {
+        return FontFamily::Name(SERIF_VINTAGE_BOLD.into());
+    }
     match theme.region {
         RegionStyle::Classic => sans(700),
         _ => serif_for(theme, 600, false),
     }
+}
+
+/// Inscriptional capitals for archive labels, or the usual sans in the
+/// legacy Material / Glass styles.
+fn caps_font(theme: &ChromeTheme, weight: u16) -> FontFamily {
+    if theme.is_vintage() {
+        FontFamily::Name(if weight >= 700 { CAPS_BOLD } else { CAPS }.into())
+    } else {
+        sans(weight)
+    }
+}
+
+fn mono_font() -> FontFamily {
+    FontFamily::Name(MONO.into())
 }
 
 fn region_tag(theme: &ChromeTheme) -> Option<&'static str> {
@@ -84,7 +117,17 @@ fn region_tag(theme: &ChromeTheme) -> Option<&'static str> {
 }
 
 fn style_shadow(p: &egui::Painter, rect: Rect, radius: f32, strength: f32, theme: &ChromeTheme) {
-    let mult = if theme.is_glass() { 1.25 } else { 0.5 };
+    let mult = if theme.is_glass() {
+        1.25
+    } else if theme.is_vintage() {
+        if theme.dark {
+            1.15
+        } else {
+            0.95
+        }
+    } else {
+        0.5
+    };
     paint_soft_shadow(p, rect, radius, strength * mult, theme.dark);
 }
 
@@ -103,6 +146,27 @@ fn paint_panel(
         style_shadow(p, rect, radius, shadow, theme);
     }
     let cr = CornerRadius::same(radius.round().clamp(0.0, 255.0) as u8);
+    if theme.is_vintage() {
+        let top = with_alpha(
+            mix(fill, Color32::WHITE, if theme.dark { 0.045 } else { 0.13 }),
+            fill.a(),
+        );
+        let bottom = with_alpha(
+            mix(fill, theme.warm, if theme.dark { 0.06 } else { 0.035 }),
+            fill.a(),
+        );
+        paint_rounded_gradient(p, rect, radius, top, bottom);
+        p.rect_stroke(
+            rect,
+            cr,
+            Stroke::new(1.15_f32, mix(border, theme.text, 0.18)),
+            StrokeKind::Inside,
+        );
+        if rect.height() >= 38.0 && rect.width() >= 56.0 {
+            paint_archive_frame(p, rect, radius, theme, 0.92);
+        }
+        return;
+    }
     if theme.is_glass() {
         let top = with_alpha(
             mix(fill, Color32::WHITE, if theme.dark { 0.12 } else { 0.24 }),
@@ -121,6 +185,8 @@ fn paint_panel(
 fn paint_page_shadow(p: &egui::Painter, rect: Rect, radius: f32, theme: &ChromeTheme) {
     if theme.is_glass() {
         style_shadow(p, rect, radius, 1.45, theme);
+    } else if theme.is_vintage() {
+        style_shadow(p, rect, radius, if theme.dark { 1.5 } else { 1.12 }, theme);
     } else {
         style_shadow(p, rect, radius, 0.42, theme);
     }
@@ -128,7 +194,19 @@ fn paint_page_shadow(p: &egui::Painter, rect: Rect, radius: f32, theme: &ChromeT
 
 fn paint_page_border(p: &egui::Painter, rect: Rect, radius: f32, theme: &ChromeTheme) {
     let cr = CornerRadius::same(radius.round().clamp(0.0, 255.0) as u8);
-    if theme.is_glass() {
+    if theme.is_vintage() {
+        let ink = mix(theme.border, theme.text, 0.35);
+        p.rect_stroke(
+            rect,
+            cr,
+            Stroke::new(
+                1.35_f32,
+                with_alpha(ink, if theme.dark { 210 } else { 225 }),
+            ),
+            StrokeKind::Inside,
+        );
+        paint_archive_frame(p, rect, radius, theme, 1.15);
+    } else if theme.is_glass() {
         p.rect_stroke(
             rect,
             cr,
@@ -160,11 +238,51 @@ fn blank_page_fill(theme: &ChromeTheme) -> Color32 {
     }
 }
 
+/// For the light Vintage theme the surrounding chrome (sidebar, ledger
+/// column) is a deep ink-green panel holding parchment pages. Rather than
+/// duplicating every colour decision in the sidebar, we hand its drawing
+/// code a dark-surface palette clone; the page itself keeps the light
+/// archive tokens.
+fn sidebar_theme(theme: &ChromeTheme) -> ChromeTheme {
+    if !theme.is_vintage() || theme.dark {
+        return theme.clone();
+    }
+    let mut t = theme.clone();
+    t.dark = true;
+    t.sidebar_top = Color32::from_rgb(0x1E, 0x2D, 0x28);
+    t.sidebar_bottom = Color32::from_rgb(0x13, 0x1F, 0x1C);
+    t.bg = Color32::from_rgb(0x16, 0x22, 0x1F);
+    t.surface = Color32::from_rgb(0x1E, 0x2D, 0x28);
+    t.surface2 = Color32::from_rgb(0x28, 0x3A, 0x33);
+    t.text = Color32::from_rgb(0xF1, 0xE6, 0xD0);
+    t.muted = Color32::from_rgb(0xB4, 0xA7, 0x8A);
+    t.border = Color32::from_rgb(0x5E, 0x63, 0x4F);
+    t.accent = Color32::from_rgb(0xCE, 0xA6, 0x5E);
+    t.accent_soft = Color32::from_rgb(0x2D, 0x43, 0x3A);
+    t.accent_ink = Color32::from_rgb(0xF4, 0xE6, 0xC5);
+    t.warm = Color32::from_rgb(0xD6, 0x63, 0x47);
+    t.danger = Color32::from_rgb(0xE0, 0x72, 0x58);
+    t.on_accent = Color32::from_rgb(0x1A, 0x13, 0x0D);
+    t.sky = Color32::from_rgb(0x6F, 0x95, 0x8D);
+    t.tab_active = Color32::from_rgb(0x2C, 0x42, 0x3A);
+    t.tab_hover = Color32::from_rgba_unmultiplied(255, 255, 255, 16);
+    t.glass = Color32::from_rgb(0x20, 0x30, 0x2B);
+    t.highlight = with_alpha(Color32::from_rgb(0xEF, 0xDA, 0xAD), 150);
+    t.shadow = Color32::from_rgba_unmultiplied(0, 0, 0, 130);
+    t
+}
+
 fn decorative_page_card(p: &egui::Painter, card: Rect, radius: f32, theme: &ChromeTheme) {
     paint_page_shadow(p, card, radius, theme);
     let cr = CornerRadius::same(radius.round().clamp(0.0, 255.0) as u8);
     let base = blank_page_fill(theme);
-    if theme.is_glass() {
+    if theme.is_vintage() {
+        let top = mix(base, theme.surface, if theme.dark { 0.35 } else { 0.55 });
+        let bottom = mix(base, theme.warm, if theme.dark { 0.07 } else { 0.055 });
+        paint_rounded_gradient(p, card, radius, top, bottom);
+        let clip_p = p.with_clip_rect(p.clip_rect().intersect(card));
+        paint_paper_grain(&clip_p, card.shrink(8.0), theme.dark, 0.9);
+    } else if theme.is_glass() {
         let top = with_alpha(
             mix(base, Color32::WHITE, if theme.dark { 0.12 } else { 0.22 }),
             base.a(),
@@ -177,7 +295,7 @@ fn decorative_page_card(p: &egui::Painter, card: Rect, radius: f32, theme: &Chro
     } else {
         p.rect_filled(card, cr, base);
     }
-    if theme.region != RegionStyle::Classic {
+    if theme.is_vintage() || theme.region != RegionStyle::Classic {
         paint_watermark(p, card, theme, 0.9);
     }
     paint_page_border(p, card, radius, theme);
@@ -289,9 +407,13 @@ fn chrome_icon_btn(
     let t = ui.ctx().animate_bool_with_time(id.with("hv"), hovered, 0.1);
     let p = ui.painter();
     let glass = theme.is_glass();
-    let radius_f = (rect.width().min(rect.height()) * 0.5)
-        .floor()
-        .clamp(6.0, 24.0);
+    let radius_f = if theme.is_vintage() {
+        5.0
+    } else {
+        (rect.width().min(rect.height()) * 0.5)
+            .floor()
+            .clamp(6.0, 24.0)
+    };
     let radius = radius_f as u8;
     let cr = CornerRadius::same(radius);
     if active {
@@ -368,10 +490,25 @@ fn chrome_pill_btn(
     let t = ui.ctx().animate_bool_with_time(id.with("hv"), hovered, 0.1);
     let p = ui.painter();
     let glass = theme.is_glass();
+    let vintage = theme.is_vintage();
     let (base_bg, base_fg, border) = match kind {
-        PillKind::Primary => (theme.accent, theme.on_accent, None),
+        PillKind::Primary => (
+            theme.accent,
+            theme.on_accent,
+            if vintage {
+                Some(mix(theme.accent, theme.warm, 0.38))
+            } else {
+                None
+            },
+        ),
         PillKind::Secondary => {
-            if glass {
+            if vintage {
+                (
+                    mix(theme.surface, theme.bg, 0.25),
+                    theme.text,
+                    Some(with_alpha(mix(theme.border, theme.text, 0.24), 225)),
+                )
+            } else if glass {
                 (
                     with_alpha(theme.surface, if theme.dark { 182 } else { 188 }),
                     theme.text,
@@ -393,11 +530,21 @@ fn chrome_pill_btn(
         PillKind::Ghost => with_alpha(theme.text, (0.07 * t * 255.0) as u8),
     };
     let fg = base_fg;
-    let radius_f = (rect.height() * 0.5).round().clamp(10.0, 24.0);
+    let radius_f = if vintage {
+        3.0
+    } else {
+        (rect.height() * 0.5).round().clamp(10.0, 24.0)
+    };
     let radius = radius_f as u8;
     let cr = CornerRadius::same(radius);
-    if kind == PillKind::Primary && glass {
-        paint_soft_shadow(p, rect, radius_f, 1.0, theme.dark);
+    if kind == PillKind::Primary && (glass || vintage) {
+        paint_soft_shadow(
+            p,
+            rect,
+            radius_f,
+            if vintage { 0.5 } else { 1.0 },
+            theme.dark,
+        );
     }
     if bg.a() > 0 {
         let fill = if glass && kind == PillKind::Primary {
@@ -411,12 +558,29 @@ fn chrome_pill_btn(
                 fill.a(),
             );
             paint_rounded_gradient(p, rect, radius_f, top, fill);
+        } else if vintage {
+            let top = mix(fill, Color32::WHITE, if theme.dark { 0.05 } else { 0.10 });
+            let bottom = mix(fill, theme.text, if theme.dark { 0.05 } else { 0.025 });
+            paint_rounded_gradient(p, rect, radius_f, top, bottom);
         } else {
             p.rect_filled(rect, cr, fill);
         }
     }
     if let Some(b) = border {
-        p.rect_stroke(rect, cr, Stroke::new(1.0_f32, b), StrokeKind::Inside);
+        p.rect_stroke(
+            rect,
+            cr,
+            Stroke::new(if vintage { 1.1_f32 } else { 1.0_f32 }, b),
+            StrokeKind::Inside,
+        );
+    }
+    if vintage && kind == PillKind::Primary {
+        p.rect_stroke(
+            rect.shrink(2.8),
+            CornerRadius::same(1),
+            Stroke::new(0.8_f32, with_alpha(fg, 68)),
+            StrokeKind::Inside,
+        );
     }
     if glass && matches!(kind, PillKind::Primary | PillKind::Secondary) {
         paint_glass_rim(
@@ -434,13 +598,17 @@ fn chrome_pill_btn(
     let galley = make_galley(
         ui.ctx(),
         label,
-        14.5,
-        sans(600),
+        if vintage { 13.2 } else { 14.5 },
+        if vintage {
+            caps_font(theme, 700)
+        } else {
+            sans(600)
+        },
         fg,
         f32::INFINITY,
         1,
         Align::LEFT,
-        0.0,
+        if vintage { 0.35 } else { 0.0 },
         None,
     );
     let icon_w = if icon.is_some() { 18.0 + 7.0 } else { 0.0 };
@@ -463,6 +631,81 @@ fn chrome_pill_btn(
 }
 
 fn paint_tab_badge(p: &egui::Painter, rect: Rect, title: &str, url: &str, theme: &ChromeTheme) {
+    if theme.is_vintage() {
+        let cr = CornerRadius::same(3);
+        let mut icon_name = "globe";
+        let mut draw_letter = false;
+        if let Ok(parsed) = Url::parse(url) {
+            if parsed.scheme() == "aura" {
+                icon_name = match parsed.host_str().unwrap_or("newtab") {
+                    "newtab" | "start" => "sparkles",
+                    "history" => "clock",
+                    "bookmarks" => "bookmark",
+                    "settings" => "settings",
+                    "guide" => "book",
+                    "search" => "search",
+                    "focus" => "compass",
+                    _ => "globe",
+                };
+            } else {
+                draw_letter = true;
+            }
+        } else {
+            draw_letter = true;
+        }
+        let bg = mix(theme.surface2, theme.tab_active, 0.4);
+        p.rect_filled(rect, cr, bg);
+        p.rect_stroke(
+            rect,
+            cr,
+            Stroke::new(1.0_f32, with_alpha(theme.accent, 130)),
+            StrokeKind::Inside,
+        );
+        if draw_letter {
+            let host = Url::parse(url)
+                .ok()
+                .and_then(|u| {
+                    u.host_str()
+                        .map(|h| h.trim_start_matches("www.").to_string())
+                })
+                .unwrap_or_default();
+            let letter = host
+                .chars()
+                .chain(title.chars())
+                .find(|ch| ch.is_alphanumeric())
+                .map(|ch| ch.to_uppercase().to_string())
+                .unwrap_or_else(|| "A".into());
+            let g = make_galley(
+                p.ctx(),
+                &letter,
+                rect.width() * 0.62,
+                serif_for(theme, 700, false),
+                theme.accent,
+                f32::INFINITY,
+                1,
+                Align::LEFT,
+                0.0,
+                None,
+            );
+            p.galley(
+                Pos2::new(
+                    rect.center().x - g.size().x * 0.5,
+                    rect.center().y - g.size().y * 0.5 - 0.5,
+                ),
+                g,
+                theme.accent,
+            );
+        } else {
+            let s = rect.width() * 0.56;
+            paint_icon(
+                p,
+                Rect::from_center_size(rect.center(), Vec2::splat(s)),
+                icon_name,
+                theme.accent,
+            );
+        }
+        return;
+    }
     let cr = CornerRadius::same((rect.width() * 0.30).round().clamp(5.0, 9.0) as u8);
     if let Ok(parsed) = Url::parse(url) {
         if parsed.scheme() == "aura" {
@@ -612,6 +855,60 @@ fn paint_space_orb(p: &egui::Painter, center: Pos2, r: f32, color_hex: &str, nam
 }
 
 fn paint_brand_orb(p: &egui::Painter, center: Pos2, r: f32, theme: &ChromeTheme) {
+    if theme.is_vintage() {
+        // An antique astrolabe medallion: ink disc, brass rings, compass star
+        // and a small vermilion centre.
+        let dark_ink = if theme.dark {
+            Color32::from_rgb(0x11, 0x1B, 0x18)
+        } else {
+            Color32::from_rgb(0xA4, 0x3A, 0x28)
+        };
+        paint_soft_glow(p, center, r * 2.2, theme.accent, 28.0);
+        p.circle_filled(center, r * 1.04, dark_ink);
+        p.circle_stroke(
+            center,
+            r,
+            Stroke::new((r * 0.13).clamp(1.2, 2.0), theme.accent),
+        );
+        p.circle_stroke(
+            center,
+            r * 0.78,
+            Stroke::new(0.8_f32, with_alpha(theme.text, 140)),
+        );
+        // Cardinal ticks.
+        for i in 0..12 {
+            let a = i as f32 * std::f32::consts::TAU / 12.0;
+            let (sx, sy) = (a.cos(), a.sin());
+            let inner = if i % 3 == 0 { 0.68 } else { 0.80 };
+            p.line_segment(
+                [
+                    Pos2::new(center.x + r * inner * sx, center.y + r * inner * sy),
+                    Pos2::new(center.x + r * 0.95 * sx, center.y + r * 0.95 * sy),
+                ],
+                Stroke::new(
+                    if i % 3 == 0 { 1.1_f32 } else { 0.7_f32 },
+                    with_alpha(theme.text, 200),
+                ),
+            );
+        }
+        // Four-point compass star.
+        for i in 0..8 {
+            let a = i as f32 * std::f32::consts::TAU / 8.0;
+            let len = if i % 2 == 0 { 0.60 } else { 0.32 };
+            p.line_segment(
+                [
+                    Pos2::new(center.x, center.y),
+                    Pos2::new(center.x + r * len * a.cos(), center.y + r * len * a.sin()),
+                ],
+                Stroke::new(
+                    if i % 2 == 0 { 1.2_f32 } else { 0.8_f32 },
+                    with_alpha(theme.accent, 235),
+                ),
+            );
+        }
+        p.circle_filled(center, r * 0.16, theme.warm);
+        return;
+    }
     let glassy = theme.is_glass();
     if glassy {
         paint_soft_glow(
@@ -797,6 +1094,83 @@ fn paint_canvas_backdrop(p: &egui::Painter, full: Rect, theme: &ChromeTheme, amb
     let dark = theme.dark;
     p.rect_filled(full, 0.0, theme.canvas);
     match theme.style {
+        UiStyle::Vintage => {
+            paint_linear_gradient(
+                p,
+                full,
+                &[theme.canvas_top, theme.canvas, theme.canvas_bottom],
+                true,
+            );
+            // Warm brass lamp-light in the upper right, a cool verdigris
+            // counter-light low on the left, and a soft vignette.
+            paint_soft_blob(
+                p,
+                Pos2::new(full.right() - 60.0, full.top() + 30.0),
+                440.0,
+                theme.glow_a,
+                if dark { 42.0 } else { 46.0 },
+            );
+            paint_soft_blob(
+                p,
+                Pos2::new(full.left() + 260.0, full.bottom() + 40.0),
+                430.0,
+                theme.glow_c,
+                if dark { 42.0 } else { 56.0 },
+            );
+            paint_soft_glow(
+                p,
+                Pos2::new(full.center().x, full.top() + 40.0),
+                320.0,
+                theme.glow_b,
+                if dark { 28.0 } else { 20.0 },
+            );
+            // A faint celestial chart grid and stars on the dark desk.
+            let chart_c = Pos2::new(full.right() - 190.0, full.top() + 150.0);
+            let brass = with_alpha(theme.highlight, if dark { 44 } else { 36 });
+            for (rr, sw) in [(250.0_f32, 1.0_f32), (198.0, 0.8), (130.0, 0.8)] {
+                p.circle_stroke(chart_c, rr, Stroke::new(sw, brass));
+            }
+            for i in 0..24 {
+                let a = i as f32 * std::f32::consts::TAU / 24.0;
+                p.line_segment(
+                    [
+                        Pos2::new(chart_c.x + 198.0 * a.cos(), chart_c.y + 198.0 * a.sin()),
+                        Pos2::new(chart_c.x + 250.0 * a.cos(), chart_c.y + 250.0 * a.sin()),
+                    ],
+                    Stroke::new(
+                        0.8_f32,
+                        with_alpha(theme.highlight, if dark { 34 } else { 28 }),
+                    ),
+                );
+            }
+            for i in 0..16 {
+                let a = i as f32 * std::f32::consts::TAU / 16.0;
+                p.line_segment(
+                    [
+                        Pos2::new(chart_c.x, chart_c.y),
+                        Pos2::new(
+                            chart_c.x + (if i % 4 == 0 { 116.0 } else { 132.0 }) * a.cos(),
+                            chart_c.y + (if i % 4 == 0 { 116.0 } else { 132.0 }) * a.sin(),
+                        ),
+                    ],
+                    Stroke::new(0.7_f32, brass),
+                );
+            }
+            // Deterministic dust / stars on the backdrop.
+            let mut h = 0xA11C_E5EDu32;
+            for i in 0..46u32 {
+                h ^= h << 13;
+                h ^= h >> 17;
+                h ^= h << 5;
+                let x = full.left() + ((h & 0xFFFF) as f32 / 65535.0) * full.width();
+                h = h.wrapping_mul(0x9E37_79B1).wrapping_add(i);
+                let y = full.top() + ((h >> 7 & 0xFFFF) as f32 / 65535.0) * full.height();
+                let rr = 0.6 + ((h >> 20) % 4) as f32 * 0.32;
+                let a = if dark { 46 } else { 34 } + ((h >> 3) % 34) as u8;
+                p.circle_filled(Pos2::new(x, y), rr, with_alpha(theme.highlight, a));
+            }
+            paint_paper_grain(p, full, true, 0.45);
+        }
         UiStyle::Material => {
             // Clean paper: just a gentle tonal wash, so regional ornaments and
             // page content carry the character instead of decorative blobs.
@@ -961,10 +1335,32 @@ pub struct AuraApp {
     switcher_selected: usize,
     switcher_focus_request: bool,
     switcher_last_query: String,
+    // address suggestion keyboard selection
+    addr_sugg_selected: Option<usize>,
+    addr_sugg_query: String,
+    // keyboard shortcut sheet (Ctrl+/ or F1)
+    shortcuts_open: bool,
+    shortcuts_ignore_click: bool,
+    // window / session chrome
+    private: bool,
+    fullscreen: bool,
+    // find in page (Ctrl+F)
+    find_open: bool,
+    find_query: String,
+    find_select_all: bool,
+    find_focus_request: bool,
+    find_last_query: String,
+    find_matches: Vec<u64>,
+    find_current: usize,
+    find_pending_scroll: bool,
+    find_synced_tab: u64,
+    find_synced_url: String,
+    find_synced_epoch: u64,
+    find_synced_ready: bool,
 }
 
 impl AuraApp {
-    pub fn new(cc: &eframe::CreationContext<'_>, browser: Browser) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, browser: Browser, private: bool) -> Self {
         let ctx = &cc.egui_ctx;
         install_fonts(ctx);
         let dark = browser.settings.theme == "dark";
@@ -1001,6 +1397,24 @@ impl AuraApp {
             switcher_selected: 0,
             switcher_focus_request: false,
             switcher_last_query: String::new(),
+            addr_sugg_selected: None,
+            addr_sugg_query: String::new(),
+            shortcuts_open: false,
+            shortcuts_ignore_click: false,
+            private,
+            fullscreen: false,
+            find_open: false,
+            find_query: String::new(),
+            find_select_all: false,
+            find_focus_request: false,
+            find_last_query: String::new(),
+            find_matches: Vec::new(),
+            find_current: 0,
+            find_pending_scroll: false,
+            find_synced_tab: u64::MAX,
+            find_synced_url: String::new(),
+            find_synced_epoch: u64::MAX,
+            find_synced_ready: false,
         };
         app.sync_address_state(ctx);
         app
@@ -1008,10 +1422,15 @@ impl AuraApp {
 
     fn update_window_title(&mut self, ctx: &Context) {
         let tab = self.browser.active();
-        let desired = if tab.title.is_empty() {
-            "Aura".to_string()
+        let app_name = if self.private {
+            "Aura (Private)"
         } else {
-            format!("{} — Aura", tab.title)
+            "Aura"
+        };
+        let desired = if tab.title.is_empty() {
+            app_name.to_string()
+        } else {
+            format!("{} — {}", tab.title, app_name)
         };
         if desired != self.last_window_title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(desired.clone()));
@@ -1069,6 +1488,10 @@ impl AuraApp {
             ctx.request_repaint_after(delay);
             soon = true;
         }
+        if self.find_pending_scroll || self.find_focus_request {
+            ctx.request_repaint();
+            soon = true;
+        }
         let _ = soon;
     }
 
@@ -1101,6 +1524,8 @@ impl AuraApp {
         self.addr_editing = true;
         self.addr_focus_request = true;
         self.addr_select_all = true;
+        self.addr_sugg_selected = None;
+        self.addr_sugg_query.clear();
         self.space_popup_open = false;
     }
 
@@ -1108,6 +1533,8 @@ impl AuraApp {
         self.addr_editing = false;
         self.addr_focus_request = false;
         self.addr_select_all = false;
+        self.addr_sugg_selected = None;
+        self.addr_sugg_query.clear();
         let tab = self.browser.active();
         self.addr_text = tab.url.clone();
         self.addr_synced_tab = tab.id;
@@ -1127,6 +1554,8 @@ impl AuraApp {
         self.addr_editing = false;
         self.addr_focus_request = false;
         self.addr_select_all = false;
+        self.addr_sugg_selected = None;
+        self.addr_sugg_query.clear();
         ctx.memory_mut(|m| {
             m.surrender_focus(addr_id());
             m.stop_text_input();
@@ -1192,26 +1621,220 @@ impl AuraApp {
 
     // -- shortcuts --------------------------------------------------------
 
+    fn open_shortcuts(&mut self, ctx: &Context) {
+        self.cancel_address_edit(ctx);
+        self.space_popup_open = false;
+        self.shortcuts_open = true;
+        self.shortcuts_ignore_click = true;
+        ctx.memory_mut(|m| m.stop_text_input());
+    }
+
+    fn open_find(&mut self, ctx: &Context) {
+        self.cancel_address_edit(ctx);
+        self.space_popup_open = false;
+        if self.switcher_open {
+            self.close_switcher(ctx);
+        }
+        if self.find_open {
+            self.find_focus_request = true;
+            self.find_select_all = true;
+            return;
+        }
+        self.find_open = true;
+        self.find_query.clear();
+        self.find_last_query = "\u{0}".to_string();
+        self.find_matches.clear();
+        self.find_current = 0;
+        self.find_pending_scroll = false;
+        self.find_select_all = false;
+        self.find_focus_request = true;
+        self.find_synced_tab = self.browser.active_tab;
+        self.find_synced_url = self.browser.active().url.clone();
+        self.find_synced_epoch = u64::MAX;
+        self.find_synced_ready = false;
+        self.page_state.find_matches.clear();
+        self.page_state.find_current = None;
+        ctx.memory_mut(|m| m.stop_text_input());
+    }
+
+    fn close_find(&mut self, ctx: &Context) {
+        if !self.find_open
+            && self.find_matches.is_empty()
+            && self.page_state.find_matches.is_empty()
+        {
+            return;
+        }
+        self.find_open = false;
+        self.find_query.clear();
+        self.find_last_query.clear();
+        self.find_matches.clear();
+        self.find_current = 0;
+        self.find_pending_scroll = false;
+        self.find_select_all = false;
+        self.find_focus_request = false;
+        self.find_synced_tab = u64::MAX;
+        self.find_synced_url.clear();
+        self.find_synced_epoch = u64::MAX;
+        self.find_synced_ready = false;
+        self.page_state.find_matches.clear();
+        self.page_state.find_current = None;
+        ctx.memory_mut(|m| {
+            m.surrender_focus(find_id());
+            m.stop_text_input();
+        });
+    }
+
+    fn step_find(&mut self, ctx: &Context, delta: isize) {
+        let n = self.find_matches.len();
+        if n == 0 {
+            return;
+        }
+        let cur = self.find_current.min(n - 1) as isize;
+        let next = (cur + delta).rem_euclid(n as isize) as usize;
+        self.find_current = next;
+        self.page_state.find_current = self.find_matches.get(next).copied();
+        self.find_pending_scroll = true;
+        ctx.request_repaint();
+    }
+
+    fn sync_find(&mut self, ctx: &Context) {
+        if !self.find_open {
+            return;
+        }
+        let tab_id = self.browser.active_tab;
+        let url = self.browser.active().url.clone();
+        if tab_id != self.find_synced_tab || url != self.find_synced_url {
+            self.close_find(ctx);
+            return;
+        }
+        let ready = self.browser.active().status == TabStatus::Ready;
+        let epoch = if ready {
+            self.browser.tree_epoch(tab_id)
+        } else {
+            0
+        };
+        let query = self.find_query.trim().to_lowercase();
+        if query == self.find_last_query
+            && epoch == self.find_synced_epoch
+            && ready == self.find_synced_ready
+        {
+            return;
+        }
+        let query_changed = query != self.find_last_query;
+        self.find_last_query = query.clone();
+        self.find_synced_epoch = epoch;
+        self.find_synced_ready = ready;
+        let old_current_id = self.find_matches.get(self.find_current).copied();
+        let matches: Vec<u64> = if ready && !query.is_empty() {
+            self.browser
+                .tree(tab_id)
+                .map(|tree| find_widgets(tree, &query))
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let new_current = if matches.is_empty() {
+            0
+        } else {
+            old_current_id
+                .and_then(|id| matches.iter().position(|m| *m == id))
+                .unwrap_or(0)
+        };
+        self.find_matches = matches;
+        self.find_current = new_current;
+        let current_id = self.find_matches.get(self.find_current).copied();
+        self.page_state.find_matches = self.find_matches.iter().copied().collect();
+        self.page_state.find_current = current_id;
+        if current_id.is_some() && (query_changed || old_current_id != current_id) {
+            self.find_pending_scroll = true;
+            ctx.request_repaint();
+        }
+    }
+
     fn handle_shortcuts(&mut self, ctx: &Context) {
         let (cmd, alt, shift) =
             ctx.input(|i| (i.modifiers.command, i.modifiers.alt, i.modifiers.shift));
         let pressed = |key: Key| ctx.input(|i| i.key_pressed(key));
         let cmdk = |key: Key| cmd && !alt && pressed(key);
+        if self.shortcuts_open {
+            if pressed(Key::Escape) || pressed(Key::F1) || (cmd && !alt && pressed(Key::Slash)) {
+                self.shortcuts_open = false;
+            }
+            return;
+        }
         if self.switcher_open {
             if pressed(Key::Escape) || (cmd && !alt && !shift && pressed(Key::P)) {
                 self.close_switcher(ctx);
             }
             return;
         }
+        if (cmd && !alt && pressed(Key::Slash)) || pressed(Key::F1) {
+            self.open_shortcuts(ctx);
+            return;
+        }
         if cmd && !alt && !shift && pressed(Key::P) {
             self.open_switcher(ctx);
             return;
+        }
+        if cmd && !alt && !shift && pressed(Key::F) {
+            self.open_find(ctx);
+            return;
+        }
+        if pressed(Key::F11) && !cmd && !alt && !shift {
+            self.fullscreen = !self.fullscreen;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.fullscreen));
+            return;
+        }
+        // Address suggestions: Up/Down move the highlight, Enter opens it.
+        if self.addr_editing {
+            let q = self.addr_text.trim().to_string();
+            if q != self.addr_sugg_query {
+                self.addr_sugg_query = q.clone();
+                self.addr_sugg_selected = None;
+            }
+            if !q.is_empty() && !cmd && !alt && !shift {
+                let items = self.compute_suggestions(&q);
+                let len = items.len();
+                if len > 0 {
+                    if pressed(Key::ArrowDown) {
+                        self.addr_sugg_selected = Some(match self.addr_sugg_selected {
+                            Some(i) => (i + 1) % len,
+                            None => 0,
+                        });
+                        ctx.input_mut(|i| {
+                            i.consume_key(egui::Modifiers::NONE, Key::ArrowDown);
+                        });
+                        return;
+                    }
+                    if pressed(Key::ArrowUp) {
+                        self.addr_sugg_selected = Some(match self.addr_sugg_selected {
+                            Some(i) => (i + len - 1) % len,
+                            None => len - 1,
+                        });
+                        ctx.input_mut(|i| {
+                            i.consume_key(egui::Modifiers::NONE, Key::ArrowUp);
+                        });
+                        return;
+                    }
+                    if pressed(Key::Enter) {
+                        if let Some(i) = self.addr_sugg_selected {
+                            if let Some(item) = items.get(i) {
+                                let url = item.url.clone();
+                                self.submit_address_text(ctx, &url);
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
         }
         if cmd && shift && !alt && pressed(Key::T) {
             self.cancel_address_edit(ctx);
             ctx.memory_mut(|m| m.stop_text_input());
             if self.browser.reopen_closed_tab().is_some() {
                 self.page_cache = None;
+            } else {
+                self.browser.push_toast("No recently closed tabs to reopen");
             }
             return;
         }
@@ -1316,6 +1939,8 @@ impl AuraApp {
                 self.space_popup_open = false;
             } else if self.addr_editing {
                 self.cancel_address_edit(ctx);
+            } else if self.find_open {
+                self.close_find(ctx);
             }
         }
     }
@@ -1341,15 +1966,42 @@ impl AuraApp {
         let w = if collapsed { RAIL_W } else { SIDEBAR_W };
         let full_rect = Rect::from_min_size(full.min, Vec2::new(w, full.height()));
         let p = ui.painter().clone();
-        let theme = self.theme.clone();
+        let base_theme = self.theme.clone();
+        let theme = sidebar_theme(&base_theme);
         let glass = theme.is_glass();
-        let (rect, panel_radius) = if glass {
+        let vintage = theme.is_vintage();
+        let (rect, panel_radius) = if vintage {
+            let inset = if collapsed { 6.0 } else { 10.0 };
+            (full_rect.shrink2(Vec2::new(inset, 10.0)), 9.0)
+        } else if glass {
             let inset = if collapsed { 8.0 } else { 10.0 };
             (full_rect.shrink2(Vec2::new(inset, 10.0)), 26.0)
         } else {
             (full_rect, 0.0)
         };
-        if glass {
+        if vintage {
+            // A floating ink-green ledger panel on the archive desk.
+            style_shadow(&p, rect, panel_radius, 1.0, &theme);
+            paint_rounded_gradient(
+                &p,
+                rect,
+                panel_radius,
+                theme.sidebar_top,
+                theme.sidebar_bottom,
+            );
+            let cr = CornerRadius::same(panel_radius as u8);
+            p.rect_stroke(
+                rect,
+                cr,
+                Stroke::new(1.15_f32, mix(theme.accent, theme.border, 0.42)),
+                StrokeKind::Inside,
+            );
+            paint_archive_frame(&p, rect, panel_radius, &theme, 1.05);
+            let clip = p.clip_rect().intersect(rect);
+            let cp = p.with_clip_rect(clip);
+            paint_paper_grain(&cp, rect.shrink(7.0), true, 0.55);
+            paint_watermark(&cp, rect, &theme, 0.45);
+        } else if glass {
             style_shadow(&p, rect, panel_radius, 0.85, &theme);
             paint_rounded_gradient(
                 &p,
@@ -1388,38 +2040,49 @@ impl AuraApp {
         }
         // Regional ornament (moon gate & clouds, sun & waves, tartan & rules)
         // sits quietly behind the sidebar controls.
-        if theme.region != RegionStyle::Classic {
+        if !vintage && theme.region != RegionStyle::Classic {
             let wp = p.with_clip_rect(rect);
             paint_watermark(&wp, rect, &theme, 0.55);
         }
         self.ambient.paint_sidebar(&p, rect, &theme);
         if collapsed {
-            self.draw_rail(ui, rect);
+            self.draw_rail(ui, rect, &theme);
         } else {
-            self.draw_full_sidebar(ui, rect);
+            self.draw_full_sidebar(ui, rect, &theme);
         }
     }
 
-    fn draw_full_sidebar(&mut self, ui: &mut Ui, rect: Rect) {
+    fn draw_full_sidebar(&mut self, ui: &mut Ui, rect: Rect, theme: &ChromeTheme) {
         let p = ui.painter().clone();
-        let theme = self.theme.clone();
+        let theme = theme.clone();
         let pad = 14.0;
         let x0 = rect.left() + pad;
         let x1 = rect.right() - pad;
 
         // Brand row.
         let top = rect.top() + 16.0;
-        paint_brand_orb(&p, Pos2::new(x0 + 15.0, top + 17.0), 11.5, &theme);
+        paint_brand_orb(
+            &p,
+            Pos2::new(x0 + 15.0, top + 17.0),
+            if theme.is_vintage() { 13.0 } else { 11.5 },
+            &theme,
+        );
         let g = make_galley(
             ui.ctx(),
             "Aura",
-            17.5,
+            if theme.is_vintage() { 21.0 } else { 17.5 },
             brand_font(&theme),
             theme.text,
             200.0,
             1,
             Align::LEFT,
-            if theme.is_material() { 0.0 } else { 0.1 },
+            if theme.is_vintage() {
+                1.1
+            } else if theme.is_material() {
+                0.0
+            } else {
+                0.1
+            },
             None,
         );
         let gw = g.size().x;
@@ -1428,7 +2091,85 @@ impl AuraApp {
             g,
             theme.text,
         );
-        if let Some(tag) = region_tag(&theme) {
+        let shortcuts_rect =
+            Rect::from_min_size(Pos2::new(x1 - 66.0, top + 1.0), Vec2::splat(32.0));
+        let header_limit = x1 - 70.0;
+        if self.private {
+            let bx = x0 + 36.0 + gw + 8.0;
+            let pill = Rect::from_min_size(Pos2::new(bx, top + 17.0 - 10.0), Vec2::new(74.0, 20.0));
+            if pill.right() < header_limit {
+                let fill = if theme.is_glass() {
+                    with_alpha(mix(theme.accent_soft, theme.accent, 0.16), 210)
+                } else {
+                    theme.accent_soft
+                };
+                p.rect_filled(pill, CornerRadius::same(10), fill);
+                p.rect_stroke(
+                    pill,
+                    CornerRadius::same(10),
+                    Stroke::new(1.0_f32, with_alpha(theme.accent, 110)),
+                    StrokeKind::Inside,
+                );
+                paint_icon(
+                    &p,
+                    Rect::from_center_size(
+                        Pos2::new(pill.left() + 12.0, pill.center().y),
+                        Vec2::splat(12.0),
+                    ),
+                    "eye-off",
+                    theme.accent,
+                );
+                let pg = make_galley(
+                    ui.ctx(),
+                    "PRIVATE",
+                    9.0,
+                    sans(700),
+                    with_alpha(theme.accent_ink, 230),
+                    58.0,
+                    1,
+                    Align::LEFT,
+                    0.65,
+                    None,
+                );
+                p.galley(
+                    Pos2::new(pill.left() + 22.0, pill.center().y - pg.size().y * 0.5),
+                    pg,
+                    theme.accent_ink,
+                );
+            }
+        } else if theme.is_vintage() {
+            let tg = make_galley(
+                ui.ctx(),
+                "ARCHIVE",
+                8.6,
+                caps_font(&theme, 700),
+                with_alpha(theme.accent, 235),
+                96.0,
+                1,
+                Align::LEFT,
+                1.35,
+                None,
+            );
+            let tx = x0 + 38.0 + gw + 7.0;
+            if tx + 7.0 + tg.size().x < header_limit {
+                let dc = Pos2::new(tx + 2.5, top + 19.5);
+                p.add(Shape::convex_polygon(
+                    vec![
+                        Pos2::new(dc.x, dc.y - 3.0),
+                        Pos2::new(dc.x + 3.0, dc.y),
+                        Pos2::new(dc.x, dc.y + 3.0),
+                        Pos2::new(dc.x - 3.0, dc.y),
+                    ],
+                    theme.warm,
+                    Stroke::NONE,
+                ));
+                p.galley(
+                    Pos2::new(tx + 8.0, top + 21.0 - tg.size().y * 0.5),
+                    tg,
+                    theme.accent,
+                );
+            }
+        } else if let Some(tag) = region_tag(&theme) {
             let tg = make_galley(
                 ui.ctx(),
                 tag,
@@ -1442,13 +2183,26 @@ impl AuraApp {
                 None,
             );
             let tx = x0 + 36.0 + gw + 8.0;
-            if tx + tg.size().x < x1 - 36.0 {
+            if tx + tg.size().x < header_limit {
                 p.galley(
                     Pos2::new(tx, top + 20.0 - tg.size().y * 0.5),
                     tg,
                     theme.accent,
                 );
             }
+        }
+        if chrome_icon_btn(
+            ui,
+            shortcuts_rect,
+            Id::new("shortcuts-btn"),
+            "keyboard",
+            "Keyboard shortcuts  Ctrl+/",
+            true,
+            false,
+            &theme,
+            16.0,
+        ) {
+            self.open_shortcuts(ui.ctx());
         }
         let collapse_rect = Rect::from_min_size(Pos2::new(x1 - 32.0, top + 1.0), Vec2::splat(32.0));
         if chrome_icon_btn(
@@ -1477,10 +2231,25 @@ impl AuraApp {
             space_resp.hovered() || self.space_popup_open,
             0.1,
         );
-        let space_r = if theme.is_glass() { 18.0 } else { 16.0 };
+        let vintage = theme.is_vintage();
+        let space_r = if vintage {
+            6.0
+        } else if theme.is_glass() {
+            18.0
+        } else {
+            16.0
+        };
         let space_cr = CornerRadius::same(space_r as u8);
-        style_shadow(&p, space_rect, space_r, 0.55, &theme);
-        let base_fill = if theme.is_glass() {
+        style_shadow(
+            &p,
+            space_rect,
+            space_r,
+            if vintage { 0.8 } else { 0.55 },
+            &theme,
+        );
+        let base_fill = if vintage {
+            mix(theme.surface, theme.sky, 0.10)
+        } else if theme.is_glass() {
             with_alpha(
                 mix(theme.surface, theme.accent_soft, 0.30),
                 if theme.dark { 196 } else { 192 },
@@ -1491,13 +2260,15 @@ impl AuraApp {
         let fill = mix(
             base_fill,
             theme.accent_soft,
-            if theme.is_glass() {
+            if vintage {
+                0.72 * st + 0.12
+            } else if theme.is_glass() {
                 0.22 * st
             } else {
                 0.5 * st
             },
         );
-        if theme.is_glass() {
+        if vintage || theme.is_glass() {
             let top = with_alpha(
                 mix(fill, Color32::WHITE, if theme.dark { 0.10 } else { 0.20 }),
                 fill.a(),
@@ -1506,7 +2277,9 @@ impl AuraApp {
         } else {
             p.rect_filled(space_rect, space_cr, fill);
         }
-        let space_border = if theme.is_glass() {
+        let space_border = if vintage {
+            mix(with_alpha(theme.warm, 130), theme.accent, 0.35 + 0.3 * st)
+        } else if theme.is_glass() {
             mix(with_alpha(theme.highlight, 170), theme.accent, 0.35 * st)
         } else {
             mix(with_alpha(theme.border, 220), theme.accent, 0.45 * st)
@@ -1514,51 +2287,111 @@ impl AuraApp {
         p.rect_stroke(
             space_rect,
             space_cr,
-            Stroke::new(1.0_f32, space_border),
+            Stroke::new(if vintage { 1.1_f32 } else { 1.0_f32 }, space_border),
             StrokeKind::Inside,
         );
+        if vintage {
+            p.rect_stroke(
+                space_rect.shrink(3.0),
+                CornerRadius::same(3),
+                Stroke::new(0.8_f32, with_alpha(theme.warm, 58)),
+                StrokeKind::Inside,
+            );
+        }
         if theme.is_glass() {
             paint_glass_rim(&p, space_rect, space_r, &theme, 0.65);
         }
-        paint_space_orb(
-            &p,
-            Pos2::new(space_rect.left() + 27.0, space_rect.center().y),
-            14.0,
-            space.color_hex(),
-            &space.name,
-        );
+        if vintage {
+            // Brass medallion for the current space, with a vermilion gem.
+            let oc = Pos2::new(space_rect.left() + 27.0, space_rect.center().y);
+            p.circle_filled(oc, 14.0, mix(theme.surface2, theme.bg, 0.3));
+            p.circle_stroke(oc, 14.0, Stroke::new(1.4_f32, theme.accent));
+            p.circle_stroke(oc, 10.4, Stroke::new(0.8_f32, with_alpha(theme.text, 120)));
+            let initial = space
+                .name
+                .chars()
+                .find(|c| c.is_alphanumeric())
+                .map(|c| c.to_uppercase().to_string())
+                .unwrap_or_else(|| "A".into());
+            let ig = make_galley(
+                ui.ctx(),
+                &initial,
+                15.0,
+                serif_for(&theme, 700, false),
+                theme.text,
+                f32::INFINITY,
+                1,
+                Align::LEFT,
+                0.0,
+                None,
+            );
+            p.galley(
+                Pos2::new(oc.x - ig.size().x * 0.5, oc.y - ig.size().y * 0.5 - 0.5),
+                ig,
+                theme.text,
+            );
+            p.circle_filled(Pos2::new(oc.x + 11.0, oc.y + 10.0), 3.0, theme.warm);
+        } else {
+            paint_space_orb(
+                &p,
+                Pos2::new(space_rect.left() + 27.0, space_rect.center().y),
+                14.0,
+                space.color_hex(),
+                &space.name,
+            );
+        }
         let name_g = truncate_galley(
             ui.ctx(),
             &space.name,
-            14.5,
-            sans(600),
+            if vintage { 16.5 } else { 14.5 },
+            if vintage {
+                serif_for(&theme, 600, false)
+            } else {
+                sans(600)
+            },
             theme.text,
             space_rect.width() - 90.0,
         );
+        let name_dy = if vintage { 18.0 } else { 17.0 };
         p.galley(
-            Pos2::new(space_rect.left() + 50.0, space_rect.center().y - 17.0),
+            Pos2::new(space_rect.left() + 50.0, space_rect.center().y - name_dy),
             name_g,
             theme.text,
         );
-        let sub = format!(
-            "{} {}",
-            tab_count,
-            if tab_count == 1 { "tab" } else { "tabs" }
-        );
+        let sub = if vintage {
+            format!(
+                "{} {} · ARCHIVE",
+                tab_count,
+                if tab_count == 1 { "TAB" } else { "TABS" }
+            )
+        } else {
+            format!(
+                "{} {}",
+                tab_count,
+                if tab_count == 1 { "tab" } else { "tabs" }
+            )
+        };
         let sub_g = make_galley(
             ui.ctx(),
             &sub,
-            10.4,
-            sans(500),
-            with_alpha(theme.muted, 220),
+            if vintage { 8.2 } else { 10.4 },
+            if vintage {
+                caps_font(&theme, 600)
+            } else {
+                sans(500)
+            },
+            with_alpha(if vintage { theme.accent } else { theme.muted }, 220),
             space_rect.width() - 90.0,
             1,
             Align::LEFT,
-            0.2,
+            if vintage { 0.85 } else { 0.2 },
             None,
         );
         p.galley(
-            Pos2::new(space_rect.left() + 50.0, space_rect.center().y + 4.0),
+            Pos2::new(
+                space_rect.left() + 50.0,
+                space_rect.center().y + if vintage { 2.0 } else { 4.0 },
+            ),
             sub_g,
             theme.muted,
         );
@@ -1582,23 +2415,38 @@ impl AuraApp {
         let label_y = space_rect.bottom() + 18.0;
         let label_g = make_galley(
             ui.ctx(),
-            "Open tabs",
-            11.2,
-            sans(600),
-            with_alpha(theme.muted, 225),
-            200.0,
+            if vintage { "OPEN TABS" } else { "Open tabs" },
+            if vintage { 9.2 } else { 11.2 },
+            if vintage {
+                caps_font(&theme, 600)
+            } else {
+                sans(600)
+            },
+            with_alpha(if vintage { theme.accent } else { theme.muted }, 225),
+            if vintage { 160.0 } else { 200.0 },
             1,
             Align::LEFT,
-            0.2,
+            if vintage { 1.1 } else { 0.2 },
             None,
         );
         let label_h = label_g.size().y;
+        let label_w = label_g.size().x;
         p.galley(Pos2::new(x0 + 4.0, label_y), label_g, theme.muted);
+        // Small brass rule next to the label.
+        if vintage && x0 + 12.0 + label_w < x1 - 26.0 {
+            p.line_segment(
+                [
+                    Pos2::new(x0 + 12.0 + label_w, label_y + label_h * 0.5),
+                    Pos2::new(x1 - 22.0, label_y + label_h * 0.5),
+                ],
+                Stroke::new(0.8_f32, with_alpha(theme.muted, 80)),
+            );
+        }
         let count_g = make_galley(
             ui.ctx(),
             &format!("{tab_count}"),
-            10.5,
-            sans(600),
+            if vintage { 10.0 } else { 10.5 },
+            if vintage { mono_font() } else { sans(600) },
             with_alpha(theme.muted, 190),
             60.0,
             1,
@@ -1672,76 +2520,109 @@ impl AuraApp {
                     .animate_bool_with_time(row_id.with("hv"), row_hovered && !active, 0.1);
             // Background: Material pill indicator, floating glass capsule,
             // or regional accents (cinnabar/indigo marker, tartan double rule).
-            let row_r: f32 = if theme.is_glass() { 16.0 } else { 20.0 };
+            let row_r: f32 = if theme.is_vintage() {
+                5.0
+            } else if theme.is_glass() {
+                16.0
+            } else {
+                20.0
+            };
             let row_cr = CornerRadius::same(row_r as u8);
             if active {
-                tp.rect_filled(row, row_cr, theme.tab_active);
-                match theme.region {
-                    RegionStyle::Chinese => {
-                        tp.rect_filled(
-                            Rect::from_min_size(
-                                Pos2::new(row.left() + 3.0, row.center().y - 9.0),
-                                Vec2::new(3.0, 18.0),
-                            ),
-                            CornerRadius::same(2),
-                            theme.accent,
-                        );
-                        tp.rect_stroke(
-                            row,
-                            row_cr,
-                            Stroke::new(1.0_f32, with_alpha(theme.warm, 115)),
-                            StrokeKind::Inside,
-                        );
-                    }
-                    RegionStyle::Japanese => {
-                        tp.rect_filled(
-                            Rect::from_min_size(
-                                Pos2::new(row.left() + 3.0, row.center().y - 8.0),
-                                Vec2::new(2.2, 16.0),
-                            ),
-                            CornerRadius::same(1),
-                            theme.accent,
-                        );
-                        tp.rect_stroke(
-                            row,
-                            row_cr,
-                            Stroke::new(
-                                1.0_f32,
-                                with_alpha(theme.border, if theme.dark { 140 } else { 170 }),
-                            ),
-                            StrokeKind::Inside,
-                        );
-                    }
-                    RegionStyle::British => {
-                        tp.rect_stroke(
-                            row,
-                            row_cr,
-                            Stroke::new(1.0_f32, with_alpha(theme.accent, 135)),
-                            StrokeKind::Inside,
-                        );
-                        tp.rect_stroke(
-                            row.shrink(2.5),
-                            CornerRadius::same((row_r - 2.0).round() as u8),
-                            Stroke::new(0.8_f32, with_alpha(theme.warm, 130)),
-                            StrokeKind::Inside,
-                        );
-                    }
-                    RegionStyle::Classic => {
-                        if !theme.is_glass() {
+                if theme.is_vintage() {
+                    tp.rect_filled(row, row_cr, theme.tab_active);
+                    tp.rect_stroke(
+                        row,
+                        row_cr,
+                        Stroke::new(1.0_f32, with_alpha(theme.accent, 150)),
+                        StrokeKind::Inside,
+                    );
+                    tp.rect_stroke(
+                        row.shrink(2.4),
+                        CornerRadius::same(3),
+                        Stroke::new(0.7_f32, with_alpha(theme.accent, 54)),
+                        StrokeKind::Inside,
+                    );
+                    tp.rect_filled(
+                        Rect::from_min_size(
+                            Pos2::new(row.left() + 3.0, row.center().y - 9.0),
+                            Vec2::new(2.6, 18.0),
+                        ),
+                        CornerRadius::same(1),
+                        theme.warm,
+                    );
+                } else {
+                    tp.rect_filled(row, row_cr, theme.tab_active);
+                    match theme.region {
+                        RegionStyle::Chinese => {
+                            tp.rect_filled(
+                                Rect::from_min_size(
+                                    Pos2::new(row.left() + 3.0, row.center().y - 9.0),
+                                    Vec2::new(3.0, 18.0),
+                                ),
+                                CornerRadius::same(2),
+                                theme.accent,
+                            );
+                            tp.rect_stroke(
+                                row,
+                                row_cr,
+                                Stroke::new(1.0_f32, with_alpha(theme.warm, 115)),
+                                StrokeKind::Inside,
+                            );
+                        }
+                        RegionStyle::Japanese => {
+                            tp.rect_filled(
+                                Rect::from_min_size(
+                                    Pos2::new(row.left() + 3.0, row.center().y - 8.0),
+                                    Vec2::new(2.2, 16.0),
+                                ),
+                                CornerRadius::same(1),
+                                theme.accent,
+                            );
                             tp.rect_stroke(
                                 row,
                                 row_cr,
                                 Stroke::new(
                                     1.0_f32,
-                                    with_alpha(theme.border, if theme.dark { 140 } else { 180 }),
+                                    with_alpha(theme.border, if theme.dark { 140 } else { 170 }),
                                 ),
                                 StrokeKind::Inside,
                             );
                         }
+                        RegionStyle::British => {
+                            tp.rect_stroke(
+                                row,
+                                row_cr,
+                                Stroke::new(1.0_f32, with_alpha(theme.accent, 135)),
+                                StrokeKind::Inside,
+                            );
+                            tp.rect_stroke(
+                                row.shrink(2.5),
+                                CornerRadius::same((row_r - 2.0).round() as u8),
+                                Stroke::new(0.8_f32, with_alpha(theme.warm, 130)),
+                                StrokeKind::Inside,
+                            );
+                        }
+                        RegionStyle::Classic => {
+                            if !theme.is_glass() {
+                                tp.rect_stroke(
+                                    row,
+                                    row_cr,
+                                    Stroke::new(
+                                        1.0_f32,
+                                        with_alpha(
+                                            theme.border,
+                                            if theme.dark { 140 } else { 180 },
+                                        ),
+                                    ),
+                                    StrokeKind::Inside,
+                                );
+                            }
+                        }
                     }
-                }
-                if theme.is_glass() {
-                    paint_glass_rim(&tp, row, row_r, &theme, 0.82);
+                    if theme.is_glass() {
+                        paint_glass_rim(&tp, row, row_r, &theme, 0.82);
+                    }
                 }
             } else if ht > 0.01 {
                 tp.rect_filled(
@@ -1769,16 +2650,20 @@ impl AuraApp {
             } else {
                 with_alpha(theme.text, 215)
             };
-            let title_font = match theme.region {
-                RegionStyle::British | RegionStyle::Chinese => {
-                    serif_for(&theme, if active { 600 } else { 500 }, false)
+            let title_font = if theme.is_vintage() {
+                serif_for(&theme, if active { 600 } else { 500 }, false)
+            } else {
+                match theme.region {
+                    RegionStyle::British | RegionStyle::Chinese => {
+                        serif_for(&theme, if active { 600 } else { 500 }, false)
+                    }
+                    _ => sans(if active { 600 } else { 500 }),
                 }
-                _ => sans(if active { 600 } else { 500 }),
             };
             let tg = truncate_galley(
                 ui.ctx(),
                 title,
-                13.6,
+                if theme.is_vintage() { 15.2 } else { 13.6 },
                 title_font,
                 text_color,
                 row.width() - 24.0 - 24.0 - 26.0 - 8.0,
@@ -1792,7 +2677,7 @@ impl AuraApp {
             if close_hovered {
                 tp.rect_filled(
                     close_rect,
-                    CornerRadius::same(8),
+                    CornerRadius::same(if theme.is_vintage() { 3 } else { 8 }),
                     with_alpha(theme.text, if theme.dark { 26 } else { 20 }),
                 );
             }
@@ -1859,19 +2744,34 @@ impl AuraApp {
             let t = ui
                 .ctx()
                 .animate_bool_with_time(id.with("hv"), resp.hovered(), 0.1);
-            let nav_r = if theme.is_glass() { 14.0 } else { 19.0 };
+            let nav_r = if theme.is_vintage() {
+                4.0
+            } else if theme.is_glass() {
+                14.0
+            } else {
+                19.0
+            };
             let nav_cr = CornerRadius::same(nav_r as u8);
             if active {
                 p.rect_filled(
                     r,
                     nav_cr,
-                    if theme.is_glass() {
+                    if theme.is_vintage() {
+                        theme.tab_active
+                    } else if theme.is_glass() {
                         theme.tab_active
                     } else {
                         theme.accent_soft
                     },
                 );
-                if theme.is_glass() {
+                if theme.is_vintage() {
+                    p.rect_stroke(
+                        r,
+                        nav_cr,
+                        Stroke::new(1.0_f32, with_alpha(theme.accent, 145)),
+                        StrokeKind::Inside,
+                    );
+                } else if theme.is_glass() {
                     paint_glass_rim(&p, r, nav_r, &theme, 0.62);
                 } else if theme.region == RegionStyle::British {
                     p.rect_stroke(
@@ -1892,32 +2792,50 @@ impl AuraApp {
                 );
             }
             let col = if active {
-                theme.accent_ink
+                if theme.is_vintage() {
+                    theme.accent_ink
+                } else {
+                    theme.accent_ink
+                }
             } else {
-                with_alpha(theme.text, 205)
+                with_alpha(theme.text, if theme.is_vintage() { 190 } else { 205 })
+            };
+            let label_txt = if theme.is_vintage() {
+                label.to_uppercase()
+            } else {
+                label.to_string()
             };
             let g = make_galley(
                 ui.ctx(),
-                label,
-                12.2,
-                sans(if active { 600 } else { 500 }),
+                &label_txt,
+                if theme.is_vintage() { 8.2 } else { 12.2 },
+                if theme.is_vintage() {
+                    caps_font(&theme, if active { 700 } else { 600 })
+                } else {
+                    sans(if active { 600 } else { 500 })
+                },
                 col,
                 item_w,
                 1,
                 Align::LEFT,
-                0.0,
+                if theme.is_vintage() { 0.35 } else { 0.0 },
                 None,
             );
-            let content_w = 16.0 + 5.0 + g.size().x;
+            let icon_w = if theme.is_vintage() { 14.0 } else { 16.0 };
+            let icon_gap = if theme.is_vintage() { 4.0 } else { 5.0 };
+            let content_w = icon_w + icon_gap + g.size().x;
             let sx = r.center().x - content_w * 0.5;
             paint_icon(
                 &p,
-                Rect::from_center_size(Pos2::new(sx + 8.0, r.center().y), Vec2::splat(15.5)),
+                Rect::from_center_size(
+                    Pos2::new(sx + icon_w * 0.5, r.center().y),
+                    Vec2::splat(if theme.is_vintage() { 14.0 } else { 15.5 }),
+                ),
                 icon,
                 col,
             );
             p.galley(
-                Pos2::new(sx + 21.0, r.center().y - g.size().y * 0.5),
+                Pos2::new(sx + icon_w + icon_gap, r.center().y - g.size().y * 0.5),
                 g,
                 col,
             );
@@ -1934,9 +2852,25 @@ impl AuraApp {
         let nt_t = ui
             .ctx()
             .animate_bool_with_time(nt_id.with("hv"), nt_resp.hovered(), 0.1);
-        let nt_r = if theme.is_glass() { 14.0 } else { 19.0 };
+        let vintage = theme.is_vintage();
+        let nt_r = if vintage {
+            4.0
+        } else if theme.is_glass() {
+            14.0
+        } else {
+            19.0
+        };
         let nt_cr = CornerRadius::same(nt_r as u8);
-        if theme.is_glass() {
+        if vintage {
+            let base = mix(theme.surface, theme.bg, 0.35);
+            paint_rounded_gradient(&p, nt_rect, nt_r, mix(base, theme.surface2, 0.4), base);
+            p.rect_stroke(
+                nt_rect,
+                nt_cr,
+                Stroke::new(1.0_f32, with_alpha(theme.border, 190)),
+                StrokeKind::Inside,
+            );
+        } else if theme.is_glass() {
             let base = with_alpha(theme.surface, if theme.dark { 72 } else { 88 });
             let top = with_alpha(
                 mix(base, Color32::WHITE, if theme.dark { 0.10 } else { 0.22 }),
@@ -1959,7 +2893,22 @@ impl AuraApp {
             Pos2::new(nt_rect.left() + 21.0, nt_rect.center().y),
             Vec2::splat(24.0),
         );
-        if theme.is_glass() {
+        if vintage {
+            let box_r = Rect::from_center_size(circle.center(), Vec2::splat(20.0));
+            p.rect_filled(box_r, CornerRadius::same(3), theme.accent_soft);
+            p.rect_stroke(
+                box_r,
+                CornerRadius::same(3),
+                Stroke::new(1.0_f32, with_alpha(theme.accent, 145)),
+                StrokeKind::Inside,
+            );
+            paint_icon(
+                &p,
+                Rect::from_center_size(circle.center(), Vec2::splat(13.0)),
+                "plus",
+                theme.accent_ink,
+            );
+        } else if theme.is_glass() {
             p.circle_filled(circle.center(), 12.0, with_alpha(theme.accent, 54));
             p.circle_stroke(
                 circle.center(),
@@ -1984,13 +2933,17 @@ impl AuraApp {
         let nt_g = make_galley(
             ui.ctx(),
             "New Tab",
-            13.4,
-            sans(if theme.is_material() { 600 } else { 500 }),
-            with_alpha(theme.text, 220),
+            if vintage { 16.0 } else { 13.4 },
+            if vintage {
+                serif_for(&theme, 600, false)
+            } else {
+                sans(if theme.is_material() { 600 } else { 500 })
+            },
+            with_alpha(theme.text, 225),
             160.0,
             1,
             Align::LEFT,
-            0.0,
+            if vintage { 0.25 } else { 0.0 },
             None,
         );
         p.galley(
@@ -2004,8 +2957,8 @@ impl AuraApp {
         let hint_g = make_galley(
             ui.ctx(),
             "Ctrl T",
-            10.0,
-            sans(500),
+            if vintage { 9.4 } else { 10.0 },
+            if vintage { mono_font() } else { sans(500) },
             with_alpha(theme.muted, 170),
             60.0,
             1,
@@ -2032,11 +2985,36 @@ impl AuraApp {
         }
     }
 
-    fn draw_rail(&mut self, ui: &mut Ui, rect: Rect) {
+    fn draw_rail(&mut self, ui: &mut Ui, rect: Rect, theme: &ChromeTheme) {
         let p = ui.painter().clone();
-        let theme = self.theme.clone();
+        let theme = theme.clone();
         let cx = rect.center().x;
         paint_brand_orb(&p, Pos2::new(cx, rect.top() + 32.0), 12.0, &theme);
+        if self.private {
+            let badge = Rect::from_center_size(
+                Pos2::new(cx + 11.0, rect.top() + 23.0),
+                Vec2::new(17.0, 17.0),
+            );
+            let fill = if theme.is_glass() {
+                with_alpha(mix(theme.accent_soft, theme.accent, 0.2), 235)
+            } else {
+                theme.accent_soft
+            };
+            p.circle_filled(badge.center(), 8.5, fill);
+            p.circle_stroke(
+                badge.center(),
+                8.5,
+                Stroke::new(1.0_f32, with_alpha(theme.accent, 140)),
+            );
+            paint_icon(
+                &p,
+                Rect::from_center_size(badge.center(), Vec2::splat(10.5)),
+                "eye-off",
+                theme.accent,
+            );
+            let resp = ui.interact(badge.expand(3.0), Id::new("rail-private"), Sense::hover());
+            let _ = resp.on_hover_text("Private session · nothing is saved to disk");
+        }
         // Space orbs.
         let mut y = rect.top() + 66.0;
         let spaces: Vec<(u64, String, u8, bool)> = self
@@ -2060,20 +3038,65 @@ impl AuraApp {
             if resp.hovered() {
                 ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
             }
-            if *active {
+            if theme.is_vintage() {
+                let oc = Pos2::new(cx, y + 18.0);
+                if *active {
+                    p.circle_stroke(oc, 17.0, Stroke::new(1.5_f32, theme.accent));
+                }
+                p.circle_filled(oc, 13.0, mix(theme.surface2, theme.bg, 0.35));
                 p.circle_stroke(
+                    oc,
+                    13.0,
+                    Stroke::new(
+                        if *active { 1.1_f32 } else { 0.8_f32 },
+                        if *active {
+                            theme.accent
+                        } else {
+                            with_alpha(theme.border, 180)
+                        },
+                    ),
+                );
+                let initial = name
+                    .chars()
+                    .find(|c| c.is_alphanumeric())
+                    .map(|c| c.to_uppercase().to_string())
+                    .unwrap_or_else(|| "A".into());
+                let ig = make_galley(
+                    ui.ctx(),
+                    &initial,
+                    15.5,
+                    serif_for(&theme, 600, false),
+                    theme.text,
+                    f32::INFINITY,
+                    1,
+                    Align::LEFT,
+                    0.0,
+                    None,
+                );
+                p.galley(
+                    Pos2::new(oc.x - ig.size().x * 0.5, oc.y - ig.size().y * 0.5 - 0.5),
+                    ig,
+                    theme.text,
+                );
+                let gem = parse_color(SPACE_COLORS[(*color_idx as usize) % SPACE_COLORS.len()]);
+                p.circle_filled(Pos2::new(oc.x + 9.5, oc.y + 9.5), 3.2, theme.bg);
+                p.circle_filled(Pos2::new(oc.x + 9.5, oc.y + 9.5), 2.3, gem);
+            } else {
+                if *active {
+                    p.circle_stroke(
+                        Pos2::new(cx, y + 18.0),
+                        16.5,
+                        Stroke::new(1.6_f32, theme.accent),
+                    );
+                }
+                paint_space_orb(
+                    &p,
                     Pos2::new(cx, y + 18.0),
-                    16.5,
-                    Stroke::new(1.6_f32, theme.accent),
+                    12.5,
+                    SPACE_COLORS[(*color_idx as usize) % SPACE_COLORS.len()],
+                    name,
                 );
             }
-            paint_space_orb(
-                &p,
-                Pos2::new(cx, y + 18.0),
-                12.5,
-                SPACE_COLORS[(*color_idx as usize) % SPACE_COLORS.len()],
-                name,
-            );
             let mut resp = resp;
             resp = resp.on_hover_text(format!("{} space", name));
             if resp.clicked() {
@@ -2122,7 +3145,7 @@ impl AuraApp {
         y += 16.0;
 
         // Tabs in active space.
-        let bottom_limit = rect.bottom() - 14.0 - 5.0 * 40.0 - 16.0;
+        let bottom_limit = rect.bottom() - 14.0 - 6.0 * 40.0 - 16.0;
         let tabs: Vec<(u64, String, String, TabStatus)> = self
             .browser
             .tabs_in_space(self.browser.active_space)
@@ -2138,11 +3161,32 @@ impl AuraApp {
             let r = Rect::from_center_size(Pos2::new(cx, y + 19.0), Vec2::new(42.0, 38.0));
             let id = Id::new(("rail-tab", *tid));
             let resp = ui.interact(r, id, Sense::click());
-            let rail_r = if theme.is_glass() { 14.0 } else { 19.0 };
+            let rail_r = if theme.is_vintage() {
+                5.0
+            } else if theme.is_glass() {
+                14.0
+            } else {
+                19.0
+            };
             let rail_cr = CornerRadius::same(rail_r as u8);
             if active {
                 p.rect_filled(r, rail_cr, theme.tab_active);
-                if theme.is_glass() {
+                if theme.is_vintage() {
+                    p.rect_stroke(
+                        r,
+                        rail_cr,
+                        Stroke::new(1.0_f32, with_alpha(theme.accent, 150)),
+                        StrokeKind::Inside,
+                    );
+                    p.rect_filled(
+                        Rect::from_min_size(
+                            Pos2::new(r.left() + 2.5, r.center().y - 8.0),
+                            Vec2::new(2.4, 16.0),
+                        ),
+                        CornerRadius::same(1),
+                        theme.warm,
+                    );
+                } else if theme.is_glass() {
                     paint_glass_rim(&p, r, rail_r, &theme, 0.78);
                 } else if matches!(theme.region, RegionStyle::Chinese | RegionStyle::Japanese) {
                     p.rect_filled(
@@ -2247,6 +3291,21 @@ impl AuraApp {
         if chrome_icon_btn(
             ui,
             r,
+            Id::new("rail-shortcuts"),
+            "keyboard",
+            "Keyboard shortcuts  Ctrl+/",
+            true,
+            false,
+            &theme,
+            16.0,
+        ) {
+            self.open_shortcuts(ui.ctx());
+        }
+        by -= 40.0;
+        let r = Rect::from_center_size(Pos2::new(cx, by + 19.0), Vec2::new(42.0, 38.0));
+        if chrome_icon_btn(
+            ui,
+            r,
             Id::new("rail-newtab"),
             "plus",
             "New Tab  Ctrl+T",
@@ -2270,9 +3329,11 @@ impl AuraApp {
     fn draw_toolbar(&mut self, ui: &mut Ui, main: Rect) -> Rect {
         let theme = self.theme.clone();
         let p = ui.painter().clone();
-        let left = main.left() + 14.0;
-        let right = main.right() - 14.0;
-        let y = main.top() + 8.0;
+        let vintage = theme.is_vintage();
+        let margin = if vintage { 18.0 } else { 14.0 };
+        let left = main.left() + margin;
+        let right = main.right() - margin;
+        let y = main.top() + if vintage { 10.0 } else { 8.0 };
         let h = TOOLBAR_H;
         let tab = self.browser.active().clone_shallow();
         let tab_id = tab.id;
@@ -2280,15 +3341,19 @@ impl AuraApp {
 
         let glass = theme.is_glass();
 
-        // Navigation pill.
+        // Navigation pill (a paper ledger strip in the archive style).
         let nav_rect = Rect::from_min_size(Pos2::new(left, y), Vec2::new(126.0, h));
-        let nav_r = h * 0.5;
-        let nav_fill = if glass {
+        let nav_r = if vintage { 5.0 } else { h * 0.5 };
+        let nav_fill = if vintage {
+            mix(theme.surface, theme.bg, 0.28)
+        } else if glass {
             theme.glass
         } else {
             mix(theme.surface, theme.surface2, 0.35)
         };
-        let nav_border = if glass {
+        let nav_border = if vintage {
+            with_alpha(mix(theme.border, theme.text, 0.22), 220)
+        } else if glass {
             with_alpha(theme.highlight, 155)
         } else {
             with_alpha(theme.border, 165)
@@ -2364,9 +3429,31 @@ impl AuraApp {
         }
 
         // Star button.
-        let star_rect = Rect::from_min_size(Pos2::new(right - 38.0, y + 3.0), Vec2::splat(38.0));
+        let star_rect = if vintage {
+            Rect::from_min_size(Pos2::new(right - 46.0, y), Vec2::new(46.0, h))
+        } else {
+            Rect::from_min_size(Pos2::new(right - 38.0, y + 3.0), Vec2::splat(38.0))
+        };
         let bookmarked = self.browser.is_bookmarked(&tab.url);
-        if glass {
+        if vintage {
+            paint_panel(
+                &p,
+                star_rect,
+                5.0,
+                if bookmarked {
+                    mix(theme.surface, theme.accent_soft, 0.55)
+                } else {
+                    mix(theme.surface, theme.bg, 0.28)
+                },
+                if bookmarked {
+                    with_alpha(theme.accent, 150)
+                } else {
+                    with_alpha(mix(theme.border, theme.text, 0.22), 220)
+                },
+                0.35,
+                &theme,
+            );
+        } else if glass {
             let star_bg = if bookmarked {
                 with_alpha(mix(theme.surface, theme.accent_soft, 0.55), 210)
             } else {
@@ -2409,15 +3496,23 @@ impl AuraApp {
             Pos2::new(star_rect.left() - 8.0, y + h),
         );
         self.addr_pill_rect = pill;
-        let pill_r = h * 0.5;
+        let pill_r = if vintage { 5.0 } else { h * 0.5 };
         let pill_radius = CornerRadius::same(pill_r as u8);
         let pointer = ui.input(|i| i.pointer.hover_pos());
         let pill_hover = pointer.map(|pt| pill.contains(pt)).unwrap_or(false);
         let editing = self.addr_editing;
-        if glass && editing {
-            style_shadow(&p, pill, pill_r, 0.7, &theme);
+        if (glass && editing) || (vintage && editing) {
+            style_shadow(&p, pill, pill_r, if vintage { 0.55 } else { 0.7 }, &theme);
         }
-        let pill_fill = if glass {
+        let pill_fill = if vintage {
+            if editing {
+                mix(theme.surface, Color32::WHITE, 0.14)
+            } else if pill_hover {
+                mix(theme.surface, theme.surface2, 0.38)
+            } else {
+                mix(theme.surface, theme.bg, 0.28)
+            }
+        } else if glass {
             if editing {
                 with_alpha(
                     mix(theme.surface, theme.accent_soft, 0.12),
@@ -2449,19 +3544,41 @@ impl AuraApp {
                 pill_fill.a(),
             );
             paint_rounded_gradient(&p, pill, pill_r, top, pill_fill);
+        } else if vintage {
+            paint_rounded_gradient(
+                &p,
+                pill,
+                pill_r,
+                mix(
+                    pill_fill,
+                    Color32::WHITE,
+                    if theme.dark { 0.04 } else { 0.12 },
+                ),
+                mix(pill_fill, theme.warm, if theme.dark { 0.05 } else { 0.025 }),
+            );
         } else {
             p.rect_filled(pill, pill_radius, pill_fill);
         }
-        let border_color = if editing {
+        let border_color = if editing && vintage {
+            mix(theme.accent, theme.warm, 0.25)
+        } else if editing {
             theme.accent
         } else if pill_hover {
             if glass {
                 mix(with_alpha(theme.highlight, 190), theme.accent, 0.35)
+            } else if vintage {
+                mix(
+                    with_alpha(mix(theme.border, theme.text, 0.22), 225),
+                    theme.accent,
+                    0.45,
+                )
             } else {
                 mix(with_alpha(theme.border, 190), theme.accent, 0.4)
             }
         } else if glass {
             with_alpha(theme.highlight, 165)
+        } else if vintage {
+            with_alpha(mix(theme.border, theme.text, 0.22), 220)
         } else {
             with_alpha(theme.border, 150)
         };
@@ -2475,12 +3592,44 @@ impl AuraApp {
                 );
             }
         }
+        if editing && vintage {
+            p.rect_stroke(
+                pill.expand(2.2),
+                CornerRadius::same((pill_r + 2.0).round() as u8),
+                Stroke::new(1.0_f32, with_alpha(theme.accent, 68)),
+                StrokeKind::Inside,
+            );
+        }
         p.rect_stroke(
             pill,
             pill_radius,
-            Stroke::new(if editing { 1.7_f32 } else { 1.0_f32 }, border_color),
+            Stroke::new(
+                if editing {
+                    if vintage {
+                        1.5_f32
+                    } else {
+                        1.7_f32
+                    }
+                } else if vintage {
+                    1.1_f32
+                } else {
+                    1.0_f32
+                },
+                border_color,
+            ),
             StrokeKind::Inside,
         );
+        if vintage {
+            p.rect_stroke(
+                pill.shrink(3.0),
+                CornerRadius::same(2),
+                Stroke::new(
+                    0.8_f32,
+                    with_alpha(theme.warm, if editing { 86 } else { 52 }),
+                ),
+                StrokeKind::Inside,
+            );
+        }
         if glass {
             paint_glass_rim(&p, pill, pill_r, &theme, if editing { 0.95 } else { 0.7 });
         }
@@ -2543,17 +3692,33 @@ impl AuraApp {
                     Vec2::new(g.size().x + 22.0, g.size().y + 14.0),
                 );
                 let tp = p.with_clip_rect(ui.ctx().screen_rect());
-                let tip_r = if glass { 13.0 } else { 9.0 };
+                let tip_r = if vintage {
+                    4.0
+                } else if glass {
+                    13.0
+                } else {
+                    9.0
+                };
                 style_shadow(&tp, tip_rect, tip_r, 0.55, &theme);
                 tp.rect_filled(
                     tip_rect,
                     CornerRadius::same(tip_r as u8),
                     if glass {
                         with_alpha(theme.text, 232)
+                    } else if vintage {
+                        Color32::from_rgb(0x16, 0x22, 0x1F)
                     } else {
                         theme.text
                     },
                 );
+                if vintage {
+                    tp.rect_stroke(
+                        tip_rect,
+                        CornerRadius::same(tip_r as u8),
+                        Stroke::new(1.0_f32, with_alpha(theme.warm, 150)),
+                        StrokeKind::Inside,
+                    );
+                }
                 if glass {
                     paint_glass_rim(&tp, tip_rect, tip_r, &theme, 0.5);
                 }
@@ -2569,15 +3734,21 @@ impl AuraApp {
             Pos2::new(pill.left() + 42.0, pill.top() + 2.0),
             Pos2::new(pill.right() - 12.0, pill.bottom() - 2.0),
         );
-        let addr_family = match theme.region {
-            RegionStyle::British | RegionStyle::Chinese => serif_for(&theme, 500, false),
-            _ => sans(500),
+        let addr_family = if vintage {
+            serif_for(&theme, 600, false)
+        } else {
+            match theme.region {
+                RegionStyle::British | RegionStyle::Chinese => serif_for(&theme, 500, false),
+                _ => sans(500),
+            }
         };
-        let addr_font = FontId::new(14.7, addr_family.clone());
+        let addr_size = if vintage { 17.2 } else { 14.7 };
+        let addr_font = FontId::new(addr_size, addr_family.clone());
         if self.addr_editing {
             let id = addr_id();
             let mut buf = std::mem::take(&mut self.addr_text);
-            let vpad = (((text_rect.height() - 14.5 * 1.45) * 0.5).clamp(0.0, 16.0)).round() as i8;
+            let vpad =
+                (((text_rect.height() - addr_size * 1.45) * 0.5).clamp(0.0, 16.0)).round() as i8;
             let old_clip = ui.clip_rect();
             ui.set_clip_rect(old_clip.intersect(pill));
             let resp = ui.put(
@@ -2588,9 +3759,13 @@ impl AuraApp {
                     .font(addr_font.clone())
                     .text_color(theme.text)
                     .hint_text(
-                        RichText::new("Search or enter an address")
-                            .font(addr_font.clone())
-                            .color(with_alpha(theme.muted, 180)),
+                        RichText::new(if vintage {
+                            "Search the archive or enter an address"
+                        } else {
+                            "Search or enter an address"
+                        })
+                        .font(addr_font.clone())
+                        .color(with_alpha(theme.muted, 180)),
                     )
                     .margin(Margin::symmetric(0, vpad))
                     .desired_width(text_rect.width()),
@@ -2640,8 +3815,12 @@ impl AuraApp {
             if is_new {
                 let g = make_galley(
                     ui.ctx(),
-                    "Search the web or enter an address",
-                    14.4,
+                    if vintage {
+                        "Search the archive or enter an address"
+                    } else {
+                        "Search the web or enter an address"
+                    },
+                    addr_size - 0.3,
                     addr_family.clone(),
                     with_alpha(theme.muted, 185),
                     text_rect.width(),
@@ -2669,7 +3848,7 @@ impl AuraApp {
                 let g = truncate_galley(
                     ui.ctx(),
                     &display,
-                    14.4,
+                    addr_size - 0.2,
                     addr_family.clone(),
                     color,
                     text_rect.width(),
@@ -2685,8 +3864,14 @@ impl AuraApp {
 
         // Content card rectangle.
         let card = Rect::from_min_max(
-            Pos2::new(main.left() + 14.0, y + h + 8.0),
-            Pos2::new(main.right() - 14.0, main.bottom() - 12.0),
+            Pos2::new(
+                main.left() + margin,
+                y + h + if vintage { 10.0 } else { 8.0 },
+            ),
+            Pos2::new(
+                main.right() - margin,
+                main.bottom() - if vintage { 16.0 } else { 12.0 },
+            ),
         );
         if loading {
             ui.ctx().request_repaint_after(Duration::from_millis(33));
@@ -2749,6 +3934,12 @@ impl AuraApp {
                 }
                 if let Some(cache) = &self.page_cache {
                     paint_page_shadow(&p, card, card_r, &self.theme);
+                    if self.find_open && self.find_pending_scroll {
+                        self.find_pending_scroll = false;
+                        if let Some(id) = self.page_state.find_current {
+                            let _ = reveal_widget(cache, &mut self.page_state, id);
+                        }
+                    }
                     let _ = keyboard_scroll(ui, cache, &mut self.page_state);
                     let old_clip = ui.clip_rect();
                     ui.set_clip_rect(old_clip.intersect(card));
@@ -2770,6 +3961,34 @@ impl AuraApp {
                     mask_rounded_corners_solid(&p, card, card_r, self.theme.canvas);
                     paint_page_border(&p, card, card_r, &self.theme);
                     self.ambient.paint_card_edge(&p, card, card_r, &self.theme);
+                    // A quiet reading-progress hairline along the top of long
+                    // scrolling pages; only appears once the reader moves.
+                    if let Some(content_h) = cache.layout.root.scroll_content {
+                        let view_h = cache.layout.root.rect.height();
+                        let max_scroll = (content_h - view_h).max(0.0);
+                        if max_scroll > 24.0 {
+                            let off = self
+                                .page_state
+                                .scroll
+                                .get(&cache.layout.root.id)
+                                .copied()
+                                .unwrap_or(0.0)
+                                .clamp(0.0, max_scroll);
+                            if off > 1.0 {
+                                let frac = off / max_scroll;
+                                let x0 = card.left() + card_r + 12.0;
+                                let x1 = card.right() - card_r - 12.0;
+                                if x1 > x0 + 6.0 {
+                                    let y = card.top() + 1.8;
+                                    let rp = p.with_clip_rect(card);
+                                    rp.line_segment(
+                                        [Pos2::new(x0, y), Pos2::new(x0 + (x1 - x0) * frac, y)],
+                                        Stroke::new(2.0_f32, with_alpha(self.theme.accent, 165)),
+                                    );
+                                }
+                            }
+                        }
+                    }
                 } else {
                     self.draw_loading_card(ui, ctx, card, tab_id);
                 }
@@ -2823,9 +4042,13 @@ impl AuraApp {
         let g = make_galley(
             ctx,
             &format!("Opening {label}…"),
-            15.0,
-            sans(500),
-            with_alpha(theme.text, 215),
+            if theme.is_vintage() { 19.0 } else { 15.0 },
+            if theme.is_vintage() {
+                serif_for(theme, 500, true)
+            } else {
+                sans(500)
+            },
+            with_alpha(theme.text, 225),
             card.width() - 80.0,
             1,
             Align::LEFT,
@@ -2856,29 +4079,34 @@ impl AuraApp {
         let (orb_bg, orb_fg, icon) = error_visual(&err.kind, &theme);
         let content_w = (card.width() - 90.0).clamp(280.0, 640.0);
         let text_w = (content_w - 20.0).min(540.0);
+        let vintage = theme.is_vintage();
         let title_g = make_galley(
             ctx,
             &err.title,
-            40.0,
-            serif_for(&theme, 500, false),
+            if vintage { 46.0 } else { 40.0 },
+            serif_for(&theme, 600, false),
             theme.text,
             content_w,
             3,
             Align::Center,
-            0.0,
-            Some(43.0),
+            if vintage { 0.25 } else { 0.0 },
+            Some(if vintage { 46.0 } else { 43.0 }),
         );
         let detail_g = make_galley(
             ctx,
             &err.detail,
-            15.5,
-            sans(400),
+            if vintage { 17.0 } else { 15.5 },
+            if vintage {
+                serif_for(&theme, 500, false)
+            } else {
+                sans(400)
+            },
             with_alpha(theme.muted, 255),
             text_w,
             6,
             Align::Center,
             0.0,
-            Some(23.0),
+            Some(if vintage { 23.0 } else { 23.0 }),
         );
 
         // Diagnostics block (compile errors).
@@ -2983,17 +4211,52 @@ impl AuraApp {
         // Icon orb: flat tonal disc for Material, luminous glass bead for
         // Liquid Glass.
         let orb_center = Pos2::new(cx, y + orb_r);
-        if theme.is_glass() {
+        if theme.is_glass() || vintage {
             paint_soft_glow(
                 &p,
                 orb_center,
                 orb_r * 2.1,
                 orb_bg,
-                if theme.dark { 88.0 } else { 70.0 },
+                if vintage {
+                    if theme.dark {
+                        52.0
+                    } else {
+                        34.0
+                    }
+                } else if theme.dark {
+                    88.0
+                } else {
+                    70.0
+                },
             );
         }
         p.circle_filled(orb_center, orb_r, orb_bg);
-        if theme.is_glass() {
+        if vintage {
+            p.circle_stroke(orb_center, orb_r, Stroke::new(1.5_f32, theme.warm));
+            p.circle_stroke(
+                orb_center,
+                orb_r - 4.5,
+                Stroke::new(0.8_f32, with_alpha(theme.warm, 130)),
+            );
+            // Four tiny compass ticks around the medallion.
+            for i in 0..4 {
+                let a = i as f32 * std::f32::consts::FRAC_PI_2;
+                let (sx, sy) = (a.cos(), a.sin());
+                p.line_segment(
+                    [
+                        Pos2::new(
+                            orb_center.x + (orb_r - 9.0) * sx,
+                            orb_center.y + (orb_r - 9.0) * sy,
+                        ),
+                        Pos2::new(
+                            orb_center.x + (orb_r + 3.0) * sx,
+                            orb_center.y + (orb_r + 3.0) * sy,
+                        ),
+                    ],
+                    Stroke::new(1.1_f32, theme.warm),
+                );
+            }
+        } else if theme.is_glass() {
             p.circle_filled(
                 Pos2::new(orb_center.x - orb_r * 0.28, orb_center.y - orb_r * 0.34),
                 orb_r * 0.34,
@@ -3019,11 +4282,19 @@ impl AuraApp {
             y += gap_after_detail;
             let box_rect =
                 Rect::from_min_size(Pos2::new(cx - diag_box_size.x * 0.5, y), diag_box_size);
-            p.rect_filled(box_rect, CornerRadius::same(14), theme.layout.code_bg);
+            let diag_r = if vintage { 4 } else { 14 };
+            p.rect_filled(box_rect, CornerRadius::same(diag_r), theme.layout.code_bg);
             p.rect_stroke(
                 box_rect,
-                CornerRadius::same(14),
-                Stroke::new(1.0_f32, with_alpha(Color32::WHITE, 16)),
+                CornerRadius::same(diag_r),
+                Stroke::new(
+                    1.0_f32,
+                    if vintage {
+                        with_alpha(theme.warm, 115)
+                    } else {
+                        with_alpha(Color32::WHITE, 16)
+                    },
+                ),
                 StrokeKind::Inside,
             );
             let clip = box_rect.shrink2(Vec2::new(8.0, 6.0));
@@ -3105,9 +4376,19 @@ impl AuraApp {
         let p = ui.painter().clone();
         let card = self.last_content_rect;
         let max_w = (card.width() * 0.72).max(180.0).min(560.0);
-        // Inverse surface: Material snackbar or frosted glass capsule.
-        let bg = theme.text;
-        let fg = theme.bg;
+        // Inverse surface: Material snackbar, frosted glass capsule or a
+        // small ink-green archive slip with a brass rule.
+        let vintage = theme.is_vintage();
+        let bg = if vintage {
+            Color32::from_rgb(0x17, 0x24, 0x20)
+        } else {
+            theme.text
+        };
+        let fg = if vintage {
+            Color32::from_rgb(0xF2, 0xE8, 0xD2)
+        } else {
+            theme.bg
+        };
         let glass = theme.is_glass();
         let mut y = card.bottom() - 24.0;
         for (text, alpha) in toasts.iter().rev().take(3) {
@@ -3115,30 +4396,81 @@ impl AuraApp {
             let g = make_galley(
                 ui.ctx(),
                 text,
-                13.4,
-                sans(500),
+                if vintage { 15.2 } else { 13.4 },
+                if vintage {
+                    serif_for(&theme, 600, false)
+                } else {
+                    sans(500)
+                },
                 with_alpha(fg, a),
                 max_w - 36.0,
                 2,
                 Align::Center,
-                0.0,
-                Some(19.0),
+                if vintage { 0.15 } else { 0.0 },
+                Some(if vintage { 20.0 } else { 19.0 }),
             );
-            let w = (g.size().x + 34.0).min(max_w).max(80.0);
+            let w = (g.size().x + 40.0).min(max_w).max(80.0);
             let h = g.size().y + 18.0;
             let r =
                 Rect::from_min_size(Pos2::new(card.center().x - w * 0.5, y - h), Vec2::new(w, h));
-            let toast_r = if glass {
+            let toast_r = if vintage {
+                4.0
+            } else if glass {
                 h * 0.5
             } else {
                 10.0_f32.min(h * 0.5)
             };
-            paint_soft_shadow(&p, r, toast_r, if glass { 0.85 } else { 0.35 }, true);
+            paint_soft_shadow(
+                &p,
+                r,
+                toast_r,
+                if vintage {
+                    0.85
+                } else if glass {
+                    0.85
+                } else {
+                    0.35
+                },
+                true,
+            );
             if glass {
                 let base = with_alpha(bg, a);
                 let top = with_alpha(mix(bg, Color32::WHITE, 0.18), a);
                 paint_rounded_gradient(&p, r, toast_r, top, base);
                 paint_glass_rim(&p, r, toast_r, &theme, 0.55 * alpha);
+            } else if vintage {
+                paint_rounded_gradient(
+                    &p,
+                    r,
+                    toast_r,
+                    with_alpha(mix(bg, Color32::WHITE, 0.08), a),
+                    with_alpha(bg, a),
+                );
+                let border = with_alpha(theme.warm, (170.0 * alpha) as u8);
+                p.rect_stroke(
+                    r,
+                    CornerRadius::same(toast_r as u8),
+                    Stroke::new(1.0_f32, border),
+                    StrokeKind::Inside,
+                );
+                p.rect_stroke(
+                    r.shrink(2.6),
+                    CornerRadius::same(2),
+                    Stroke::new(0.8_f32, with_alpha(theme.warm, (62.0 * alpha) as u8)),
+                    StrokeKind::Inside,
+                );
+                // Tiny vermilion diamond at the left edge.
+                let dc = Pos2::new(r.left() + 12.0, r.center().y);
+                p.add(Shape::convex_polygon(
+                    vec![
+                        Pos2::new(dc.x, dc.y - 3.4),
+                        Pos2::new(dc.x + 3.4, dc.y),
+                        Pos2::new(dc.x, dc.y + 3.4),
+                        Pos2::new(dc.x - 3.4, dc.y),
+                    ],
+                    with_alpha(theme.accent, a),
+                    Stroke::NONE,
+                ));
             } else {
                 p.rect_filled(
                     r,
@@ -3146,7 +4478,18 @@ impl AuraApp {
                     with_alpha(bg, a),
                 );
             }
-            p.galley(Pos2::new(r.center().x, r.top() + 9.0), g, with_alpha(fg, a));
+            p.galley(
+                Pos2::new(
+                    if vintage {
+                        r.center().x + 4.0
+                    } else {
+                        r.center().x
+                    },
+                    r.top() + 9.0,
+                ),
+                g,
+                with_alpha(fg, a),
+            );
             y -= h + 8.0;
         }
     }
@@ -3161,7 +4504,12 @@ impl AuraApp {
             self.space_popup_open = false;
             return;
         }
-        let theme = self.theme.clone();
+        let theme = if self.theme.is_vintage() {
+            sidebar_theme(&self.theme)
+        } else {
+            self.theme.clone()
+        };
+        let vintage = theme.is_vintage();
         let spaces: Vec<(u64, String, u8, usize, bool)> = self
             .browser
             .spaces
@@ -3193,7 +4541,13 @@ impl AuraApp {
                 let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
                 let p = ui.painter().clone();
                 let glass = theme.is_glass();
-                let panel_r = if glass { 20.0 } else { 16.0 };
+                let panel_r = if vintage {
+                    6.0
+                } else if glass {
+                    20.0
+                } else {
+                    16.0
+                };
                 let panel_fill = if glass {
                     with_alpha(
                         mix(theme.surface, theme.accent_soft, 0.28),
@@ -3207,15 +4561,23 @@ impl AuraApp {
                     rect,
                     panel_r,
                     panel_fill,
-                    if glass {
+                    if vintage {
+                        mix(theme.accent, theme.border, 0.4)
+                    } else if glass {
                         with_alpha(theme.highlight, 170)
                     } else {
                         with_alpha(theme.border, 220)
                     },
-                    1.0,
+                    if vintage { 0.9 } else { 1.0 },
                     &theme,
                 );
-                let row_r = if glass { 13.0 } else { 10.0 };
+                let row_r = if vintage {
+                    4.0
+                } else if glass {
+                    13.0
+                } else {
+                    10.0
+                };
                 let row_cr = CornerRadius::same(row_r as u8);
                 for (i, (sid, name, color, count, active)) in spaces.iter().enumerate() {
                     let row = Rect::from_min_size(
@@ -3224,11 +4586,21 @@ impl AuraApp {
                     );
                     let id = Id::new(("space-row", *sid));
                     let resp = ui.interact(row, id, Sense::click());
-                    if resp.hovered() {
+                    if *active && vintage {
+                        p.rect_filled(row, row_cr, theme.tab_active);
+                        p.rect_stroke(
+                            row,
+                            row_cr,
+                            Stroke::new(1.0_f32, with_alpha(theme.accent, 135)),
+                            StrokeKind::Inside,
+                        );
+                    } else if resp.hovered() {
                         p.rect_filled(
                             row,
                             row_cr,
-                            if glass {
+                            if vintage {
+                                with_alpha(Color32::WHITE, 14)
+                            } else if glass {
                                 with_alpha(Color32::WHITE, if theme.dark { 30 } else { 96 })
                             } else {
                                 mix(theme.surface2, theme.accent_soft, 0.25)
@@ -3243,16 +4615,20 @@ impl AuraApp {
                         SPACE_COLORS[(*color as usize) % SPACE_COLORS.len()],
                         name,
                     );
-                    let row_font = match theme.region {
-                        RegionStyle::British | RegionStyle::Chinese => {
-                            serif_for(&theme, if *active { 600 } else { 500 }, false)
+                    let row_font = if vintage {
+                        serif_for(&theme, if *active { 600 } else { 500 }, false)
+                    } else {
+                        match theme.region {
+                            RegionStyle::British | RegionStyle::Chinese => {
+                                serif_for(&theme, if *active { 600 } else { 500 }, false)
+                            }
+                            _ => sans(if *active { 600 } else { 500 }),
                         }
-                        _ => sans(if *active { 600 } else { 500 }),
                     };
                     let ng = truncate_galley(
                         ui.ctx(),
                         name,
-                        14.0,
+                        if vintage { 16.5 } else { 14.0 },
                         row_font,
                         theme.text,
                         row.width() - 128.0,
@@ -3334,11 +4710,24 @@ impl AuraApp {
                         "plus",
                         theme.accent_ink,
                     );
+                    if vintage {
+                        p.rect_filled(circle, CornerRadius::same(3), theme.accent_soft);
+                        paint_icon(
+                            &p,
+                            Rect::from_center_size(circle.center(), Vec2::splat(13.0)),
+                            "plus",
+                            theme.accent,
+                        );
+                    }
                     let g = make_galley(
                         ui.ctx(),
                         "New space",
-                        13.6,
-                        sans(600),
+                        if vintage { 16.0 } else { 13.6 },
+                        if vintage {
+                            serif_for(&theme, 600, false)
+                        } else {
+                            sans(600)
+                        },
                         theme.accent_ink,
                         row.width() - 56.0,
                         1,
@@ -3436,17 +4825,58 @@ impl AuraApp {
                 self.space_popup_open = false;
                 self.page_cache = None;
             }
+            SwitcherAction::OpenFind => {
+                self.open_find(ctx);
+            }
+            SwitcherAction::ReopenClosed => {
+                self.cancel_address_edit(ctx);
+                ctx.memory_mut(|m| m.stop_text_input());
+                if self.browser.reopen_closed_tab().is_some() {
+                    self.space_popup_open = false;
+                    self.page_cache = None;
+                } else {
+                    self.browser.push_toast("No recently closed tabs to reopen");
+                }
+            }
+            SwitcherAction::CopyAddress => {
+                let url = self.browser.active().url.clone();
+                if !url.is_empty() {
+                    ctx.copy_text(url);
+                    self.browser.push_toast("Address copied to clipboard");
+                }
+            }
+            SwitcherAction::ToggleSidebar => {
+                self.browser.toggle_sidebar_collapsed();
+            }
+            SwitcherAction::ToggleTheme => {
+                if !self.browser.policy().locks_theme() {
+                    let next = if self.browser.settings.theme == "dark" {
+                        "light"
+                    } else {
+                        "dark"
+                    };
+                    self.browser.set_theme(next);
+                    self.page_cache = None;
+                    self.suppress_page_build = true;
+                    ctx.request_repaint();
+                }
+            }
+            SwitcherAction::ToggleAmbient => {
+                if !self.browser.policy().locks_ambient() {
+                    let next = !self.browser.settings.ambient;
+                    self.browser.set_ambient(next);
+                    ctx.request_repaint();
+                }
+            }
+            SwitcherAction::ShowShortcuts => {
+                self.open_shortcuts(ctx);
+            }
         }
     }
 
     fn switcher_items(&self) -> Vec<SwitcherItem> {
-        let tokens: Vec<String> = self
-            .switcher_query
-            .trim()
-            .to_lowercase()
-            .split_whitespace()
-            .map(str::to_string)
-            .collect();
+        let query = self.switcher_query.trim().to_lowercase();
+        let tokens: Vec<String> = query.split_whitespace().map(str::to_string).collect();
         let matches = |haystack: &str| {
             let h = haystack.to_lowercase();
             tokens.iter().all(|t| h.contains(t))
@@ -3477,15 +4907,8 @@ impl AuraApp {
             }
         }
         for space in &self.browser.spaces {
-            let subtitle = format!(
-                "Space · {} tab{}",
-                self.browser.tabs_in_space(space.id).len(),
-                if self.browser.tabs_in_space(space.id).len() == 1 {
-                    ""
-                } else {
-                    "s"
-                }
-            );
+            let count = self.browser.tabs_in_space(space.id).len();
+            let subtitle = format!("Space · {} tab{}", count, if count == 1 { "" } else { "s" });
             if matches(&format!("{} {subtitle}", space.name)) {
                 items.push(SwitcherItem {
                     icon: "layers",
@@ -3497,7 +4920,7 @@ impl AuraApp {
             }
         }
         for (title, url, icon) in [
-            ("New Tab", "aura://newtab", "plus"),
+            ("Focus timer", "aura://focus", "sparkles"),
             ("History", "aura://history", "clock"),
             ("Bookmarks", "aura://bookmarks", "bookmark"),
             ("Settings", "aura://settings", "settings"),
@@ -3514,17 +4937,361 @@ impl AuraApp {
                 });
             }
         }
-        if matches("new tab") {
-            items.push(SwitcherItem {
-                icon: "plus",
-                title: "New tab".into(),
-                subtitle: "Open a fresh tab in this space".into(),
-                kind: "Action",
-                action: SwitcherAction::NewTab,
+
+        // Actions: quick keyboard-first commands that are safe in any page.
+        let mut actions: Vec<(&str, String, String, SwitcherAction)> = vec![
+            (
+                "plus",
+                "New tab".into(),
+                "Ctrl+T · Open a fresh tab in this space".into(),
+                SwitcherAction::NewTab,
+            ),
+            (
+                "search",
+                "Find in page".into(),
+                "Ctrl+F · Search text on this page".into(),
+                SwitcherAction::OpenFind,
+            ),
+            (
+                "rotate",
+                "Reopen closed tab".into(),
+                "Ctrl+Shift+T · Restore the last closed tab".into(),
+                SwitcherAction::ReopenClosed,
+            ),
+            (
+                "copy",
+                "Copy page address".into(),
+                "Copy the current URL to the clipboard".into(),
+                SwitcherAction::CopyAddress,
+            ),
+            (
+                "sidebar",
+                "Toggle sidebar".into(),
+                "Ctrl+B · Collapse or expand the sidebar".into(),
+                SwitcherAction::ToggleSidebar,
+            ),
+        ];
+        if !self.browser.policy().locks_theme() {
+            let to_dark = self.browser.settings.theme != "dark";
+            actions.push((
+                if to_dark { "moon" } else { "sun" },
+                if to_dark {
+                    "Switch to dark theme".into()
+                } else {
+                    "Switch to light theme".into()
+                },
+                "Flip between light and dark palettes".into(),
+                SwitcherAction::ToggleTheme,
+            ));
+        }
+        if !self.browser.policy().locks_ambient() {
+            let on = self.browser.settings.ambient;
+            actions.push((
+                "sparkles",
+                if on {
+                    "Pause ambient atmosphere".into()
+                } else {
+                    "Resume ambient atmosphere".into()
+                },
+                "Time & weather backdrop · uses only your local clock".into(),
+                SwitcherAction::ToggleAmbient,
+            ));
+        }
+        actions.push((
+            "keyboard",
+            "Keyboard shortcuts".into(),
+            "Ctrl+/ or F1 · Every shortcut at a glance".into(),
+            SwitcherAction::ShowShortcuts,
+        ));
+        for (icon, title, subtitle, action) in actions {
+            if matches(&format!("{title} {subtitle}")) {
+                items.push(SwitcherItem {
+                    icon,
+                    title,
+                    subtitle,
+                    kind: "Action",
+                    action,
+                });
+            }
+        }
+
+        if !tokens.is_empty() && !query.is_empty() {
+            items.sort_by_key(|item| {
+                let t = item.title.to_lowercase();
+                if t.starts_with(&query) {
+                    0
+                } else if t.contains(&query) {
+                    1
+                } else if tokens.iter().all(|tok| t.contains(tok)) {
+                    2
+                } else {
+                    3
+                }
             });
         }
-        items.truncate(9);
+        items.truncate(10);
         items
+    }
+
+    fn draw_find_bar(&mut self, ctx: &Context) {
+        if !self.find_open {
+            return;
+        }
+        let card = self.last_content_rect;
+        if !card.is_positive() {
+            return;
+        }
+        let theme = self.theme.clone();
+        let glass = theme.is_glass();
+        let width = 396.0_f32.min((card.width() - 24.0).max(260.0));
+        let height = 44.0;
+        let pos = Pos2::new(card.right() - 14.0 - width, card.top() + 16.0);
+        let input_id = find_id();
+        let matches_len = self.find_matches.len();
+        let current = if matches_len == 0 {
+            0
+        } else {
+            self.find_current.min(matches_len - 1) + 1
+        };
+        let query_empty = self.find_query.trim().is_empty();
+        let count_text = if query_empty {
+            String::new()
+        } else if matches_len == 0 {
+            "No matches".to_string()
+        } else {
+            format!("{current} / {matches_len}")
+        };
+        let count_color = if matches_len == 0 && !query_empty {
+            theme.warm
+        } else {
+            theme.muted
+        };
+        let has_matches = matches_len > 0;
+        let focus_req = self.find_focus_request;
+        self.find_focus_request = false;
+        let select_all = self.find_select_all;
+        self.find_select_all = false;
+        let find_focused = focus_req || ctx.memory(|m| m.has_focus(input_id));
+        let (enter_pressed, shift_down, escape_pressed) = ctx.input(|i| {
+            (
+                i.key_pressed(Key::Enter),
+                i.modifiers.shift,
+                i.key_pressed(Key::Escape),
+            )
+        });
+        let mut query_buf = std::mem::take(&mut self.find_query);
+        let mut prev_clicked = false;
+        let mut next_clicked = false;
+        let mut close_clicked = false;
+        let mut refocus = false;
+        egui::Area::new(Id::new("find-bar-area"))
+            .order(Order::Foreground)
+            .fixed_pos(pos)
+            .show(ctx, |ui| {
+                let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
+                let p = ui.painter().clone();
+                let vintage = theme.is_vintage();
+                let panel_r = if vintage {
+                    5.0
+                } else if glass {
+                    15.0
+                } else {
+                    12.0
+                };
+                let fill = if glass {
+                    with_alpha(
+                        mix(theme.surface, theme.accent_soft, 0.18),
+                        if theme.dark { 238 } else { 236 },
+                    )
+                } else if vintage {
+                    mix(theme.surface, theme.bg, 0.22)
+                } else {
+                    theme.surface
+                };
+                let border = if vintage {
+                    with_alpha(mix(theme.border, theme.text, 0.25), 225)
+                } else if glass {
+                    with_alpha(theme.highlight, 185)
+                } else {
+                    with_alpha(theme.border, 220)
+                };
+                paint_panel(&p, rect, panel_r, fill, border, 0.85, &theme);
+                let pad = 8.0;
+                paint_icon(
+                    &p,
+                    Rect::from_center_size(
+                        Pos2::new(rect.left() + pad + 11.0, rect.center().y),
+                        Vec2::splat(15.0),
+                    ),
+                    "search",
+                    if vintage {
+                        theme.warm
+                    } else {
+                        with_alpha(theme.muted, 215)
+                    },
+                );
+                let close_rect = Rect::from_center_size(
+                    Pos2::new(rect.right() - pad - 14.0, rect.center().y),
+                    Vec2::new(28.0, 28.0),
+                );
+                let next_rect = Rect::from_center_size(
+                    Pos2::new(close_rect.left() - 2.0 - 14.0, rect.center().y),
+                    Vec2::new(28.0, 28.0),
+                );
+                let prev_rect = Rect::from_center_size(
+                    Pos2::new(next_rect.left() - 14.0, rect.center().y),
+                    Vec2::new(28.0, 28.0),
+                );
+                let count_right = prev_rect.left() - 6.0;
+                if !count_text.is_empty() {
+                    let cg = make_galley(
+                        ui.ctx(),
+                        &count_text,
+                        if vintage { 10.6 } else { 11.6 },
+                        if vintage { mono_font() } else { sans(600) },
+                        count_color,
+                        82.0,
+                        1,
+                        Align::RIGHT,
+                        0.0,
+                        None,
+                    );
+                    p.galley(
+                        Pos2::new(
+                            count_right - cg.size().x,
+                            rect.center().y - cg.size().y * 0.5,
+                        ),
+                        cg,
+                        count_color,
+                    );
+                }
+                let text_left = rect.left() + pad + 27.0;
+                let text_right = if count_text.is_empty() {
+                    prev_rect.left() - 8.0
+                } else {
+                    count_right - 82.0
+                };
+                let text_rect = Rect::from_min_max(
+                    Pos2::new(text_left, rect.top() + 7.0),
+                    Pos2::new(text_right.max(text_left + 40.0), rect.bottom() - 7.0),
+                );
+                let old_clip = ui.clip_rect();
+                ui.set_clip_rect(old_clip.intersect(rect));
+                let input_font = if vintage {
+                    FontId::new(16.4, serif_for(&theme, 600, false))
+                } else {
+                    FontId::new(13.6, sans(500))
+                };
+                let hint_font = if vintage {
+                    FontId::new(15.4, serif_for(&theme, 500, true))
+                } else {
+                    FontId::new(13.6, sans(500))
+                };
+                let resp = ui.put(
+                    text_rect,
+                    TextEdit::singleline(&mut query_buf)
+                        .id(input_id)
+                        .frame(false)
+                        .font(input_font)
+                        .text_color(theme.text)
+                        .hint_text(
+                            RichText::new(if vintage {
+                                "Find in this folio…"
+                            } else {
+                                "Find in page"
+                            })
+                            .font(hint_font)
+                            .color(with_alpha(theme.muted, 190)),
+                        )
+                        .margin(Margin::symmetric(0, if vintage { 3 } else { 5 }))
+                        .desired_width(text_rect.width()),
+                );
+                ui.set_clip_rect(old_clip);
+                if focus_req {
+                    resp.request_focus();
+                }
+                if select_all {
+                    if let Some(mut st) = egui::text_edit::TextEditState::load(ui.ctx(), input_id) {
+                        let n = query_buf.chars().count();
+                        st.cursor
+                            .set_char_range(Some(egui::text_selection::CCursorRange::two(
+                                egui::text::CCursor::new(0),
+                                egui::text::CCursor::new(n),
+                            )));
+                        st.store(ui.ctx(), input_id);
+                    }
+                }
+                if chrome_icon_btn(
+                    ui,
+                    prev_rect,
+                    Id::new("find-prev"),
+                    "chevron-up",
+                    "Previous match  Shift+Enter",
+                    has_matches,
+                    false,
+                    &theme,
+                    15.0,
+                ) {
+                    prev_clicked = true;
+                }
+                if chrome_icon_btn(
+                    ui,
+                    next_rect,
+                    Id::new("find-next"),
+                    "chevron-down",
+                    "Next match  Enter",
+                    has_matches,
+                    false,
+                    &theme,
+                    15.0,
+                ) {
+                    next_clicked = true;
+                }
+                if chrome_icon_btn(
+                    ui,
+                    close_rect,
+                    Id::new("find-close"),
+                    "x",
+                    "Close find  Esc",
+                    true,
+                    false,
+                    &theme,
+                    14.0,
+                ) {
+                    close_clicked = true;
+                }
+                let clicked_inside = ui.input(|i| {
+                    i.pointer.any_click()
+                        && i.pointer
+                            .interact_pos()
+                            .map(|pt| rect.contains(pt))
+                            .unwrap_or(false)
+                });
+                if clicked_inside && !close_clicked {
+                    refocus = true;
+                }
+            });
+        self.find_query = query_buf;
+        if close_clicked || (escape_pressed && find_focused) {
+            self.close_find(ctx);
+            return;
+        }
+        if prev_clicked {
+            self.step_find(ctx, -1);
+            refocus = true;
+        }
+        if next_clicked {
+            self.step_find(ctx, 1);
+            refocus = true;
+        }
+        if find_focused && enter_pressed {
+            self.step_find(ctx, if shift_down { -1 } else { 1 });
+            refocus = true;
+        }
+        if refocus {
+            self.find_focus_request = true;
+            ctx.request_repaint();
+        }
     }
 
     fn draw_quick_switcher(&mut self, ctx: &Context) {
@@ -3533,21 +5300,27 @@ impl AuraApp {
         }
         let theme = self.theme.clone();
         let glass = theme.is_glass();
-        let width = 580.0_f32
-            .min((ctx.screen_rect().width() - 32.0).max(320.0))
+        let vintage = theme.is_vintage();
+        let screen = ctx.screen_rect();
+        let width = if vintage { 610.0_f32 } else { 580.0_f32 }
+            .min((screen.width() - 32.0).max(320.0))
             .max(320.0);
-        let x = ctx.screen_rect().center().x - width * 0.5;
-        let y = ctx.screen_rect().top() + 84.0;
+        let x = screen.center().x - width * 0.5;
+        let y = screen.top() + 84.0;
         let items = self.switcher_items();
-        let row_h = 44.0;
+        let row_h = if vintage { 46.0 } else { 44.0 };
         let pad = 10.0;
-        let input_h = 46.0;
+        let input_h = if vintage { 50.0 } else { 46.0 };
         let list_h = if items.is_empty() {
             34.0
         } else {
             items.len() as f32 * row_h
         };
         let total_h = pad * 2.0 + input_h + 8.0 + list_h;
+        let panel_rect = Rect::from_min_size(
+            Pos2::new(x.max(screen.left() + 8.0), y),
+            Vec2::new(width, total_h),
+        );
         let input_id = Id::new("quick-switcher-input");
 
         if ctx.input(|i| i.key_pressed(Key::Escape)) {
@@ -3571,22 +5344,48 @@ impl AuraApp {
             self.switcher_selected = 0;
         }
 
-        let area = egui::Area::new(Id::new("quick-switcher-area"))
+        let _ = egui::Area::new(Id::new("quick-switcher-area"))
             .order(Order::Foreground)
-            .fixed_pos(Pos2::new(x.max(8.0), y))
+            .fixed_pos(screen.min)
             .show(ctx, |ui| {
-                let (rect, _) = ui.allocate_exact_size(Vec2::new(width, total_h), Sense::hover());
+                let (full, _) = ui.allocate_exact_size(screen.size(), Sense::hover());
                 let p = ui.painter().clone();
-                let panel_r = if glass { 22.0 } else { 16.0 };
+                p.rect_filled(
+                    full,
+                    0.0,
+                    Color32::from_black_alpha(if vintage {
+                        if theme.dark {
+                            108
+                        } else {
+                            78
+                        }
+                    } else if theme.dark {
+                        84
+                    } else {
+                        40
+                    }),
+                );
+                let rect = panel_rect;
+                let panel_r = if vintage {
+                    6.0
+                } else if glass {
+                    22.0
+                } else {
+                    16.0
+                };
                 let fill = if glass {
                     with_alpha(
                         mix(theme.surface, theme.accent_soft, 0.28),
-                        if theme.dark { 236 } else { 232 },
+                        if theme.dark { 244 } else { 240 },
                     )
+                } else if vintage {
+                    mix(theme.surface, theme.bg, 0.22)
                 } else {
                     theme.surface
                 };
-                let border = if glass {
+                let border = if vintage {
+                    with_alpha(mix(theme.border, theme.text, 0.25), 230)
+                } else if glass {
                     with_alpha(theme.highlight, 175)
                 } else {
                     with_alpha(theme.border, 220)
@@ -3603,7 +5402,11 @@ impl AuraApp {
                         Vec2::splat(18.0),
                     ),
                     "search",
-                    with_alpha(theme.muted, 210),
+                    if vintage {
+                        theme.warm
+                    } else {
+                        with_alpha(theme.muted, 210)
+                    },
                 );
                 let text_rect = Rect::from_min_max(
                     Pos2::new(input_rect.left() + 40.0, input_rect.top()),
@@ -3611,19 +5414,33 @@ impl AuraApp {
                 );
                 let old_clip = ui.clip_rect();
                 ui.set_clip_rect(old_clip.intersect(input_rect));
+                let input_font = if vintage {
+                    FontId::new(18.0, serif_for(&theme, 600, false))
+                } else {
+                    FontId::new(15.0, sans(500))
+                };
+                let hint_font = if vintage {
+                    FontId::new(16.5, serif_for(&theme, 500, true))
+                } else {
+                    FontId::new(15.0, sans(500))
+                };
                 let resp = ui.put(
                     text_rect,
                     TextEdit::singleline(&mut self.switcher_query)
                         .id(input_id)
                         .frame(false)
-                        .font(FontId::new(15.0, sans(500)))
+                        .font(input_font)
                         .text_color(theme.text)
                         .hint_text(
-                            RichText::new("Search tabs, spaces and pages…")
-                                .font(FontId::new(15.0, sans(500)))
-                                .color(with_alpha(theme.muted, 180)),
+                            RichText::new(if vintage {
+                                "Search the archive — tabs, spaces, pages & commands…"
+                            } else {
+                                "Search tabs, spaces, pages and actions…"
+                            })
+                            .font(hint_font)
+                            .color(with_alpha(theme.muted, 185)),
                         )
-                        .margin(Margin::symmetric(0, 8))
+                        .margin(Margin::symmetric(0, if vintage { 7 } else { 8 }))
                         .desired_width(text_rect.width()),
                 );
                 ui.set_clip_rect(old_clip);
@@ -3636,19 +5453,56 @@ impl AuraApp {
                     self.switcher_selected = 0;
                 }
                 let divider_y = input_rect.bottom() + 4.0;
-                p.line_segment(
-                    [
-                        Pos2::new(rect.left() + pad, divider_y),
-                        Pos2::new(rect.right() - pad, divider_y),
-                    ],
-                    Stroke::new(1.0_f32, with_alpha(theme.border, 140)),
-                );
+                if vintage {
+                    let cx = rect.center().x;
+                    let col = with_alpha(mix(theme.warm, theme.border, 0.45), 170);
+                    p.line_segment(
+                        [
+                            Pos2::new(rect.left() + pad, divider_y),
+                            Pos2::new(cx - 7.0, divider_y),
+                        ],
+                        Stroke::new(0.9_f32, col),
+                    );
+                    p.line_segment(
+                        [
+                            Pos2::new(cx + 7.0, divider_y),
+                            Pos2::new(rect.right() - pad, divider_y),
+                        ],
+                        Stroke::new(0.9_f32, col),
+                    );
+                    p.add(Shape::convex_polygon(
+                        vec![
+                            Pos2::new(cx, divider_y - 3.0),
+                            Pos2::new(cx + 3.0, divider_y),
+                            Pos2::new(cx, divider_y + 3.0),
+                            Pos2::new(cx - 3.0, divider_y),
+                        ],
+                        theme.accent,
+                        Stroke::NONE,
+                    ));
+                } else {
+                    p.line_segment(
+                        [
+                            Pos2::new(rect.left() + pad, divider_y),
+                            Pos2::new(rect.right() - pad, divider_y),
+                        ],
+                        Stroke::new(1.0_f32, with_alpha(theme.border, 140)),
+                    );
+                }
                 if items.is_empty() {
                     let g = make_galley(
                         ui.ctx(),
-                        "No matching tabs, spaces or pages.",
-                        13.0,
-                        sans(500),
+                        if vintage {
+                            "Nothing in the archive matches that."
+                        } else {
+                            "No matching tabs, spaces or pages."
+                        },
+                        if vintage { 15.5 } else { 13.0 },
+                        if vintage {
+                            serif_for(&theme, 500, true)
+                        } else {
+                            sans(500)
+                        },
                         with_alpha(theme.muted, 220),
                         width - 2.0 * pad,
                         1,
@@ -3670,15 +5524,86 @@ impl AuraApp {
                         let id = Id::new(("switcher-row", i));
                         let resp = ui.interact(row, id, Sense::click());
                         let selected = i == self.switcher_selected;
-                        if selected || resp.hovered() {
-                            let rr = if glass { 12.0 } else { 10.0 };
+                        let sel_title = if theme.dark {
+                            theme.text
+                        } else {
+                            Color32::from_rgb(0xF4, 0xEA, 0xD4)
+                        };
+                        let sel_muted = if theme.dark {
+                            theme.muted
+                        } else {
+                            Color32::from_rgb(0xCF, 0xC0, 0xA0)
+                        };
+                        let sel_gold = if theme.dark { theme.warm } else { theme.warm };
+                        if selected {
+                            let rr = if vintage {
+                                4.0
+                            } else if glass {
+                                12.0
+                            } else {
+                                10.0
+                            };
+                            if vintage {
+                                let top = if theme.dark {
+                                    mix(theme.surface2, theme.accent_soft, 0.45)
+                                } else {
+                                    Color32::from_rgb(0x23, 0x35, 0x2E)
+                                };
+                                let bottom = if theme.dark {
+                                    mix(theme.surface2, theme.bg, 0.25)
+                                } else {
+                                    Color32::from_rgb(0x17, 0x25, 0x21)
+                                };
+                                paint_rounded_gradient(&p, row, rr, top, bottom);
+                                p.rect_stroke(
+                                    row,
+                                    CornerRadius::same(rr as u8),
+                                    Stroke::new(1.0_f32, with_alpha(theme.warm, 155)),
+                                    StrokeKind::Inside,
+                                );
+                                p.rect_stroke(
+                                    row.shrink(2.4),
+                                    CornerRadius::same(2),
+                                    Stroke::new(
+                                        0.7_f32,
+                                        with_alpha(theme.warm, if theme.dark { 55 } else { 70 }),
+                                    ),
+                                    StrokeKind::Inside,
+                                );
+                            } else {
+                                p.rect_filled(
+                                    row,
+                                    CornerRadius::same(rr as u8),
+                                    if glass {
+                                        with_alpha(
+                                            mix(theme.surface, theme.accent_soft, 0.78),
+                                            if theme.dark { 215 } else { 228 },
+                                        )
+                                    } else {
+                                        mix(theme.accent_soft, theme.surface, 0.22)
+                                    },
+                                );
+                                if glass {
+                                    paint_glass_rim(&p, row, rr, &theme, 0.65);
+                                }
+                            }
+                        } else if resp.hovered() {
+                            let rr = if vintage {
+                                4.0
+                            } else if glass {
+                                12.0
+                            } else {
+                                10.0
+                            };
                             p.rect_filled(
                                 row,
                                 CornerRadius::same(rr as u8),
-                                if glass {
-                                    with_alpha(Color32::WHITE, if theme.dark { 28 } else { 90 })
+                                if vintage {
+                                    with_alpha(theme.surface2, if theme.dark { 130 } else { 150 })
+                                } else if glass {
+                                    with_alpha(Color32::WHITE, if theme.dark { 22 } else { 72 })
                                 } else {
-                                    mix(theme.surface2, theme.accent_soft, 0.35)
+                                    with_alpha(theme.surface2, 200)
                                 },
                             );
                         }
@@ -3686,57 +5611,118 @@ impl AuraApp {
                             Pos2::new(row.left() + 23.0, row.center().y),
                             Vec2::splat(26.0),
                         );
+                        let icon_box_r = if vintage { 3 } else { 8 };
                         p.rect_filled(
                             icon_box,
-                            CornerRadius::same(8),
-                            if selected {
+                            CornerRadius::same(icon_box_r),
+                            if vintage {
+                                if selected {
+                                    if theme.dark {
+                                        with_alpha(theme.warm, 46)
+                                    } else {
+                                        with_alpha(theme.warm, 44)
+                                    }
+                                } else {
+                                    with_alpha(theme.surface2, 170)
+                                }
+                            } else if selected {
                                 theme.accent_soft
                             } else {
                                 theme.surface2
                             },
                         );
+                        if vintage && !selected {
+                            p.rect_stroke(
+                                icon_box,
+                                CornerRadius::same(icon_box_r),
+                                Stroke::new(0.8_f32, with_alpha(theme.border, 150)),
+                                StrokeKind::Inside,
+                            );
+                        }
                         paint_icon(
                             &p,
                             Rect::from_center_size(icon_box.center(), Vec2::splat(15.0)),
                             item.icon,
-                            theme.accent,
+                            if vintage && selected {
+                                sel_gold
+                            } else {
+                                theme.accent
+                            },
                         );
+                        let title_col = if selected && vintage {
+                            sel_title
+                        } else {
+                            theme.text
+                        };
                         let title_g = truncate_galley(
                             ui.ctx(),
                             &item.title,
-                            14.0,
-                            sans(600),
-                            theme.text,
+                            if vintage { 17.0 } else { 14.0 },
+                            if vintage {
+                                serif_for(&theme, 600, false)
+                            } else {
+                                sans(600)
+                            },
+                            title_col,
                             row.width() - 140.0,
                         );
                         p.galley(
-                            Pos2::new(row.left() + 48.0, row.center().y - 16.0),
+                            Pos2::new(
+                                row.left() + 48.0,
+                                row.center().y - if vintage { 17.5 } else { 16.0 },
+                            ),
                             title_g,
-                            theme.text,
+                            title_col,
                         );
+                        let sub_col = if selected && vintage {
+                            sel_muted
+                        } else {
+                            with_alpha(theme.muted, 225)
+                        };
                         let sub_g = truncate_galley(
                             ui.ctx(),
                             &item.subtitle,
-                            11.8,
-                            sans(400),
-                            with_alpha(theme.muted, 225),
+                            if vintage { 12.6 } else { 11.8 },
+                            if vintage {
+                                serif_for(&theme, 500, true)
+                            } else {
+                                sans(400)
+                            },
+                            sub_col,
                             row.width() - 140.0,
                         );
                         p.galley(
-                            Pos2::new(row.left() + 48.0, row.center().y + 3.0),
+                            Pos2::new(
+                                row.left() + 48.0,
+                                row.center().y + if vintage { 2.0 } else { 3.0 },
+                            ),
                             sub_g,
-                            theme.muted,
+                            sub_col,
                         );
+                        let kind_col = if selected && vintage {
+                            sel_gold
+                        } else {
+                            with_alpha(theme.muted, 190)
+                        };
+                        let kind_label = if vintage {
+                            item.kind.to_uppercase()
+                        } else {
+                            item.kind.to_string()
+                        };
                         let kind_g = make_galley(
                             ui.ctx(),
-                            item.kind,
-                            10.0,
-                            sans(600),
-                            with_alpha(theme.muted, 190),
-                            90.0,
+                            &kind_label,
+                            if vintage { 8.3 } else { 10.0 },
+                            if vintage {
+                                caps_font(&theme, 600)
+                            } else {
+                                sans(600)
+                            },
+                            kind_col,
+                            100.0,
                             1,
                             Align::RIGHT,
-                            0.3,
+                            if vintage { 0.9 } else { 0.3 },
                             None,
                         );
                         p.galley(
@@ -3745,7 +5731,7 @@ impl AuraApp {
                                 row.center().y - kind_g.size().y * 0.5,
                             ),
                             kind_g,
-                            theme.muted,
+                            kind_col,
                         );
                         if resp.hovered() {
                             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
@@ -3763,10 +5749,570 @@ impl AuraApp {
         }
         if ctx.input(|i| i.pointer.any_click()) {
             if let Some(pt) = ctx.input(|i| i.pointer.interact_pos()) {
-                if !area.response.rect.contains(pt) {
+                if !panel_rect.contains(pt) {
                     self.close_switcher(ctx);
                 }
             }
+        }
+    }
+
+    fn draw_shortcuts_overlay(&mut self, ctx: &Context) {
+        if !self.shortcuts_open {
+            return;
+        }
+        let screen = ctx.screen_rect();
+        let theme = self.theme.clone();
+        let glass = theme.is_glass();
+        let vintage = theme.is_vintage();
+        let compact = screen.height() < 640.0;
+        let row_h = if compact { 25.0 } else { 29.0 };
+        let total_h: f32 =
+            (if compact { 536.0_f32 } else { 600.0_f32 }).min(screen.height() - 20.0);
+        let width = 800.0_f32.min(screen.width() - 48.0);
+
+        let nav_rows: &[(&str, &str)] = &[
+            ("Ctrl+L / Ctrl+K", "Focus the address bar"),
+            ("Ctrl+R / F5", "Reload the current page"),
+            ("Alt+Left / Alt+Right", "Back / forward"),
+            ("Ctrl+F", "Find in page · Enter for next"),
+            ("Ctrl+D", "Bookmark this page"),
+            ("F11", "Toggle full screen"),
+            ("Esc", "Cancel editing or close overlays"),
+        ];
+        let tab_rows: &[(&str, &str)] = &[
+            ("Ctrl+T", "Open a new tab"),
+            ("Ctrl+Shift+T", "Reopen the last closed tab"),
+            ("Ctrl+W", "Close the current tab"),
+            ("Ctrl+Tab / Shift+Tab", "Cycle tabs in this space"),
+            ("Ctrl+1..9", "Jump to tab 1 through 9"),
+            ("Ctrl+B", "Collapse or expand the sidebar"),
+        ];
+        let tool_rows: &[(&str, &str)] = &[
+            ("Ctrl+P", "Quick switcher: jump anywhere"),
+            ("Ctrl+/ or F1", "Open this shortcut sheet"),
+            ("Up / Down", "Move through suggestions / results"),
+            ("Enter", "Open the highlighted suggestion"),
+            ("Shift+Enter", "Step to the previous find match"),
+            ("Esc", "Close any overlay or menu"),
+        ];
+
+        let mut close_requested = false;
+        egui::Area::new(Id::new("shortcuts-overlay"))
+            .order(Order::Foreground)
+            .fixed_pos(screen.min)
+            .show(ctx, |ui| {
+                let (rect, _) = ui.allocate_exact_size(screen.size(), Sense::hover());
+                let p = ui.painter().clone();
+                p.rect_filled(
+                    rect,
+                    0.0,
+                    Color32::from_black_alpha(if vintage {
+                        if theme.dark {
+                            132
+                        } else {
+                            96
+                        }
+                    } else if theme.dark {
+                        128
+                    } else {
+                        78
+                    }),
+                );
+                let panel = Rect::from_center_size(rect.center(), Vec2::new(width, total_h));
+                let panel_r = if vintage {
+                    6.0
+                } else if glass {
+                    24.0
+                } else {
+                    18.0
+                };
+                let fill = if glass {
+                    with_alpha(
+                        mix(theme.surface, theme.accent_soft, 0.26),
+                        if theme.dark { 250 } else { 247 },
+                    )
+                } else if vintage {
+                    mix(theme.surface, theme.bg, 0.22)
+                } else {
+                    theme.surface
+                };
+                let border = if vintage {
+                    with_alpha(mix(theme.border, theme.text, 0.25), 230)
+                } else if glass {
+                    with_alpha(theme.highlight, 190)
+                } else {
+                    with_alpha(theme.border, 225)
+                };
+                paint_panel(&p, panel, panel_r, fill, border, 1.25, &theme);
+
+                let pad = 26.0;
+                // Header.
+                let header_top = panel.top() + 22.0;
+                let icon_box = Rect::from_min_size(
+                    Pos2::new(panel.left() + pad, header_top + 2.0),
+                    Vec2::splat(38.0),
+                );
+                if vintage {
+                    paint_rounded_gradient(
+                        &p,
+                        icon_box,
+                        4.0,
+                        mix(theme.accent, Color32::WHITE, 0.10),
+                        mix(theme.accent, theme.text, 0.12),
+                    );
+                    p.rect_stroke(
+                        icon_box,
+                        CornerRadius::same(4),
+                        Stroke::new(1.0_f32, with_alpha(theme.warm, 180)),
+                        StrokeKind::Inside,
+                    );
+                    p.rect_stroke(
+                        icon_box.shrink(2.8),
+                        CornerRadius::same(2),
+                        Stroke::new(0.75_f32, with_alpha(theme.on_accent, 70)),
+                        StrokeKind::Inside,
+                    );
+                } else if glass {
+                    paint_rounded_gradient(
+                        &p,
+                        icon_box,
+                        12.0,
+                        mix(theme.accent_soft, Color32::WHITE, 0.15),
+                        theme.accent_soft,
+                    );
+                    paint_glass_rim(&p, icon_box, 12.0, &theme, 0.65);
+                } else {
+                    p.rect_filled(icon_box, CornerRadius::same(12), theme.accent_soft);
+                }
+                paint_icon(
+                    &p,
+                    Rect::from_center_size(icon_box.center(), Vec2::splat(19.0)),
+                    "keyboard",
+                    if vintage {
+                        theme.on_accent
+                    } else {
+                        theme.accent
+                    },
+                );
+                let title_g = make_galley(
+                    ui.ctx(),
+                    "Keyboard shortcuts",
+                    if vintage { 35.0 } else { 29.0 },
+                    serif_for(&theme, if vintage { 600 } else { 500 }, false),
+                    theme.text,
+                    width - 150.0,
+                    1,
+                    Align::LEFT,
+                    if vintage { 0.2 } else { 0.0 },
+                    None,
+                );
+                p.galley(
+                    Pos2::new(
+                        panel.left() + pad + 52.0,
+                        header_top - if vintage { 7.0 } else { 3.0 },
+                    ),
+                    title_g,
+                    theme.text,
+                );
+                let sub_g = make_galley(
+                    ui.ctx(),
+                    if vintage {
+                        "An index of keys for the archive."
+                    } else {
+                        "Move through Aura without leaving the keyboard."
+                    },
+                    if vintage { 15.0 } else { 12.8 },
+                    if vintage {
+                        serif_for(&theme, 500, true)
+                    } else {
+                        sans(500)
+                    },
+                    with_alpha(theme.muted, 235),
+                    width - 150.0,
+                    1,
+                    Align::LEFT,
+                    0.0,
+                    None,
+                );
+                p.galley(
+                    Pos2::new(panel.left() + pad + 52.0, header_top + 29.0),
+                    sub_g,
+                    theme.muted,
+                );
+                let close_rect = Rect::from_center_size(
+                    Pos2::new(panel.right() - pad - 15.0, header_top + 16.0),
+                    Vec2::new(30.0, 30.0),
+                );
+                if chrome_icon_btn(
+                    ui,
+                    close_rect,
+                    Id::new("shortcuts-close"),
+                    "x",
+                    "Close  Esc",
+                    true,
+                    false,
+                    &theme,
+                    15.0,
+                ) {
+                    close_requested = true;
+                }
+                let divider_y = header_top + 58.0;
+                if vintage {
+                    let cx = panel.center().x;
+                    let col = with_alpha(mix(theme.warm, theme.border, 0.42), 165);
+                    p.line_segment(
+                        [
+                            Pos2::new(panel.left() + pad, divider_y),
+                            Pos2::new(cx - 7.0, divider_y),
+                        ],
+                        Stroke::new(0.95_f32, col),
+                    );
+                    p.line_segment(
+                        [
+                            Pos2::new(cx + 7.0, divider_y),
+                            Pos2::new(panel.right() - pad, divider_y),
+                        ],
+                        Stroke::new(0.95_f32, col),
+                    );
+                    p.add(Shape::convex_polygon(
+                        vec![
+                            Pos2::new(cx, divider_y - 3.2),
+                            Pos2::new(cx + 3.2, divider_y),
+                            Pos2::new(cx, divider_y + 3.2),
+                            Pos2::new(cx - 3.2, divider_y),
+                        ],
+                        theme.accent,
+                        Stroke::NONE,
+                    ));
+                } else {
+                    p.line_segment(
+                        [
+                            Pos2::new(panel.left() + pad, divider_y),
+                            Pos2::new(panel.right() - pad, divider_y),
+                        ],
+                        Stroke::new(1.0_f32, with_alpha(theme.border, 150)),
+                    );
+                }
+
+                let col_gap = 26.0;
+                let col_w = (width - 2.0 * pad - col_gap) * 0.5;
+                let left_x = panel.left() + pad;
+                let right_x = left_x + col_w + col_gap;
+                let content_y = divider_y + 16.0;
+                let key_col_w = 148.0;
+
+                fn group(
+                    ctx: &Context,
+                    p: &egui::Painter,
+                    theme: &ChromeTheme,
+                    glass: bool,
+                    x: f32,
+                    mut y: f32,
+                    col_w: f32,
+                    key_col_w: f32,
+                    row_h: f32,
+                    title: &str,
+                    rows: &[(&str, &str)],
+                ) -> f32 {
+                    let tg = make_galley(
+                        ctx,
+                        &title.to_uppercase(),
+                        if theme.is_vintage() { 9.4 } else { 10.2 },
+                        if theme.is_vintage() {
+                            caps_font(theme, 700)
+                        } else {
+                            sans(700)
+                        },
+                        with_alpha(theme.accent, 235),
+                        col_w,
+                        1,
+                        Align::LEFT,
+                        if theme.is_vintage() { 1.35 } else { 0.85 },
+                        None,
+                    );
+                    p.galley(Pos2::new(x, y + 2.0), tg, theme.accent);
+                    y += 22.0;
+                    for (keys, label) in rows {
+                        let kg = make_galley(
+                            ctx,
+                            keys,
+                            if theme.is_vintage() { 9.8 } else { 10.6 },
+                            if theme.is_vintage() {
+                                mono_font()
+                            } else {
+                                sans(600)
+                            },
+                            with_alpha(theme.text, 228),
+                            key_col_w - 8.0,
+                            1,
+                            Align::LEFT,
+                            0.0,
+                            None,
+                        );
+                        let pill_w = (kg.size().x + 16.0).min(key_col_w - 8.0);
+                        let pill_h = 21.0;
+                        let pill = Rect::from_min_size(
+                            Pos2::new(x, y + (row_h - pill_h) * 0.5),
+                            Vec2::new(pill_w, pill_h),
+                        );
+                        let key_r = if theme.is_vintage() { 3.0 } else { 6.0 };
+                        let pill_fill = if theme.is_vintage() {
+                            mix(theme.surface2, theme.bg, 0.20)
+                        } else if glass {
+                            with_alpha(theme.surface, if theme.dark { 190 } else { 205 })
+                        } else {
+                            theme.surface2
+                        };
+                        p.rect_filled(pill, CornerRadius::same(key_r as u8), pill_fill);
+                        p.rect_stroke(
+                            pill,
+                            CornerRadius::same(key_r as u8),
+                            Stroke::new(
+                                if theme.is_vintage() { 1.0_f32 } else { 1.0_f32 },
+                                if theme.is_vintage() {
+                                    with_alpha(mix(theme.border, theme.text, 0.3), 200)
+                                } else if glass {
+                                    with_alpha(theme.highlight, 140)
+                                } else {
+                                    with_alpha(theme.border, 190)
+                                },
+                            ),
+                            StrokeKind::Inside,
+                        );
+                        p.galley(
+                            Pos2::new(pill.left() + 8.0, pill.center().y - kg.size().y * 0.5),
+                            kg,
+                            theme.text,
+                        );
+                        let lg = truncate_galley(
+                            ctx,
+                            label,
+                            if theme.is_vintage() { 14.6 } else { 12.4 },
+                            if theme.is_vintage() {
+                                serif_for(theme, 600, false)
+                            } else {
+                                sans(500)
+                            },
+                            with_alpha(theme.text, 230),
+                            (col_w - key_col_w).max(40.0),
+                        );
+                        p.galley(
+                            Pos2::new(x + key_col_w, y + (row_h - lg.size().y) * 0.5),
+                            lg,
+                            theme.text,
+                        );
+                        y += row_h;
+                    }
+                    y
+                }
+
+                let mut left_y = content_y;
+                left_y = group(
+                    ui.ctx(),
+                    &p,
+                    &theme,
+                    glass,
+                    left_x,
+                    left_y,
+                    col_w,
+                    key_col_w,
+                    row_h,
+                    "Navigation & page",
+                    nav_rows,
+                );
+                left_y += 14.0;
+                let _ = group(
+                    ui.ctx(),
+                    &p,
+                    &theme,
+                    glass,
+                    left_x,
+                    left_y,
+                    col_w,
+                    key_col_w,
+                    row_h,
+                    "Tabs & spaces",
+                    tab_rows,
+                );
+
+                let mut right_y = content_y;
+                right_y = group(
+                    ui.ctx(),
+                    &p,
+                    &theme,
+                    glass,
+                    right_x,
+                    right_y,
+                    col_w,
+                    key_col_w,
+                    row_h,
+                    "Tools & overlays",
+                    tool_rows,
+                );
+                right_y += 14.0;
+                let tip = Rect::from_min_size(Pos2::new(right_x, right_y), Vec2::new(col_w, 92.0));
+                if vintage {
+                    paint_rounded_gradient(
+                        &p,
+                        tip,
+                        5.0,
+                        mix(theme.surface, theme.accent_soft, 0.55),
+                        mix(theme.surface, theme.warm, 0.10),
+                    );
+                    p.rect_stroke(
+                        tip,
+                        CornerRadius::same(5),
+                        Stroke::new(1.0_f32, with_alpha(theme.warm, 155)),
+                        StrokeKind::Inside,
+                    );
+                    p.rect_stroke(
+                        tip.shrink(2.8),
+                        CornerRadius::same(2),
+                        Stroke::new(0.8_f32, with_alpha(theme.warm, 64)),
+                        StrokeKind::Inside,
+                    );
+                } else if glass {
+                    paint_rounded_gradient(
+                        &p,
+                        tip,
+                        16.0,
+                        with_alpha(mix(theme.accent_soft, Color32::WHITE, 0.22), 220),
+                        with_alpha(mix(theme.accent_soft, theme.surface, 0.35), 210),
+                    );
+                    paint_glass_rim(&p, tip, 16.0, &theme, 0.7);
+                } else {
+                    p.rect_filled(tip, CornerRadius::same(14), theme.accent_soft);
+                }
+                if !vintage {
+                    p.rect_stroke(
+                        tip,
+                        CornerRadius::same(if glass { 16 } else { 14 }),
+                        Stroke::new(1.0_f32, with_alpha(theme.border, 160)),
+                        StrokeKind::Inside,
+                    );
+                }
+                let tip_icon = Rect::from_center_size(
+                    Pos2::new(tip.left() + 25.0, tip.top() + 25.0),
+                    Vec2::splat(if vintage { 18.0 } else { 17.0 }),
+                );
+                paint_icon(&p, tip_icon, "leaf", theme.accent);
+                let tip_title = make_galley(
+                    ui.ctx(),
+                    "Try Aura Focus",
+                    if vintage { 17.0 } else { 13.6 },
+                    if vintage {
+                        serif_for(&theme, 600, false)
+                    } else {
+                        sans(700)
+                    },
+                    theme.text,
+                    col_w - 60.0,
+                    1,
+                    Align::LEFT,
+                    0.0,
+                    None,
+                );
+                p.galley(
+                    Pos2::new(
+                        tip.left() + 42.0,
+                        tip.top() + if vintage { 13.0 } else { 16.5 },
+                    ),
+                    tip_title,
+                    theme.text,
+                );
+                let tip_line = make_galley(
+                    ui.ctx(),
+                    "25-minute deep-work blocks and gentle breaks, built with AuraUI + TypeLua.",
+                    if vintage { 13.2 } else { 11.8 },
+                    if vintage {
+                        serif_for(&theme, 500, true)
+                    } else {
+                        sans(400)
+                    },
+                    if vintage {
+                        theme.muted
+                    } else {
+                        with_alpha(theme.muted, 240)
+                    },
+                    col_w - 34.0,
+                    3,
+                    Align::LEFT,
+                    0.0,
+                    Some(if vintage { 16.0 } else { 16.5 }),
+                );
+                p.galley(
+                    Pos2::new(tip.left() + 17.0, tip.top() + 42.0),
+                    tip_line,
+                    theme.muted,
+                );
+
+                let footer_y = panel.bottom() - 40.0;
+                p.line_segment(
+                    [
+                        Pos2::new(panel.left() + pad, footer_y - 8.0),
+                        Pos2::new(panel.right() - pad, footer_y - 8.0),
+                    ],
+                    Stroke::new(1.0_f32, with_alpha(theme.border, 130)),
+                );
+                let foot_left = make_galley(
+                    ui.ctx(),
+                    "Quick switcher: Ctrl+P · Find in page: Ctrl+F",
+                    if vintage { 9.8 } else { 11.6 },
+                    if vintage { mono_font() } else { sans(500) },
+                    with_alpha(theme.muted, 220),
+                    width - 220.0,
+                    1,
+                    Align::LEFT,
+                    if vintage { 0.3 } else { 0.0 },
+                    None,
+                );
+                p.galley(
+                    Pos2::new(panel.left() + pad, footer_y + 4.0),
+                    foot_left,
+                    theme.muted,
+                );
+                let foot_right = make_galley(
+                    ui.ctx(),
+                    if vintage {
+                        "ESC TO CLOSE"
+                    } else {
+                        "Esc to close"
+                    },
+                    if vintage { 8.6 } else { 11.6 },
+                    if vintage {
+                        caps_font(&theme, 600)
+                    } else {
+                        sans(600)
+                    },
+                    with_alpha(theme.muted, 220),
+                    140.0,
+                    1,
+                    Align::RIGHT,
+                    if vintage { 0.9 } else { 0.0 },
+                    None,
+                );
+                p.galley(
+                    Pos2::new(panel.right() - pad - foot_right.size().x, footer_y + 4.0),
+                    foot_right,
+                    theme.muted,
+                );
+
+                let ignore_click = self.shortcuts_ignore_click;
+                let clicked_out = !ignore_click
+                    && ui.input(|i| {
+                        i.pointer.any_click()
+                            && i.pointer
+                                .interact_pos()
+                                .map(|pt| !panel.contains(pt))
+                                .unwrap_or(false)
+                    });
+                if clicked_out && !close_requested {
+                    close_requested = true;
+                }
+            });
+        self.shortcuts_ignore_click = false;
+        if close_requested {
+            self.shortcuts_open = false;
         }
     }
 
@@ -3782,12 +6328,14 @@ impl AuraApp {
         }
         let items = self.compute_suggestions(&q);
         let theme = self.theme.clone();
+        let vintage = theme.is_vintage();
         let anchor = self.addr_pill_rect;
         let width = anchor.width().max(360.0);
-        let row_h = 46.0;
+        let row_h = if vintage { 48.0 } else { 46.0 };
         let pad = 6.0;
         let height = pad * 2.0 + items.len() as f32 * row_h;
         let pos = Pos2::new(anchor.left(), anchor.bottom() + 7.0);
+        let selected_idx = self.addr_sugg_selected;
         let mut chosen: Option<String> = None;
         egui::Area::new(Id::new("addr-suggest-area"))
             .order(Order::Foreground)
@@ -3796,12 +6344,20 @@ impl AuraApp {
                 let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
                 let p = ui.painter().clone();
                 let glass = theme.is_glass();
-                let panel_r = if glass { 20.0 } else { 16.0 };
+                let panel_r = if vintage {
+                    5.0
+                } else if glass {
+                    20.0
+                } else {
+                    16.0
+                };
                 let panel_fill = if glass {
                     with_alpha(
                         mix(theme.surface, theme.accent_soft, 0.20),
                         if theme.dark { 232 } else { 226 },
                     )
+                } else if vintage {
+                    mix(theme.surface, theme.bg, 0.22)
                 } else {
                     theme.surface
                 };
@@ -3810,15 +6366,23 @@ impl AuraApp {
                     rect,
                     panel_r,
                     panel_fill,
-                    if glass {
+                    if vintage {
+                        with_alpha(mix(theme.border, theme.text, 0.25), 230)
+                    } else if glass {
                         with_alpha(theme.highlight, 170)
                     } else {
                         with_alpha(theme.border, 220)
                     },
-                    1.05,
+                    if vintage { 0.9 } else { 1.05 },
                     &theme,
                 );
-                let row_r = if glass { 13.0 } else { 10.0 };
+                let row_r = if vintage {
+                    3.0
+                } else if glass {
+                    13.0
+                } else {
+                    10.0
+                };
                 let row_cr = CornerRadius::same(row_r as u8);
                 for (i, item) in items.iter().enumerate() {
                     let row = Rect::from_min_size(
@@ -3827,11 +6391,67 @@ impl AuraApp {
                     );
                     let id = Id::new(("addr-sugg", i, item.kind as u8));
                     let resp = ui.interact(row, id, Sense::click());
-                    if resp.hovered() {
+                    let selected = selected_idx == Some(i);
+                    let sel_title = if theme.dark {
+                        theme.text
+                    } else {
+                        Color32::from_rgb(0xF4, 0xEA, 0xD4)
+                    };
+                    let sel_muted = if theme.dark {
+                        theme.muted
+                    } else {
+                        Color32::from_rgb(0xCF, 0xC0, 0xA0)
+                    };
+                    if selected {
+                        if vintage {
+                            let top = if theme.dark {
+                                mix(theme.surface2, theme.accent_soft, 0.45)
+                            } else {
+                                Color32::from_rgb(0x23, 0x35, 0x2E)
+                            };
+                            let bottom = if theme.dark {
+                                mix(theme.surface2, theme.bg, 0.25)
+                            } else {
+                                Color32::from_rgb(0x17, 0x25, 0x21)
+                            };
+                            paint_rounded_gradient(&p, row, row_r, top, bottom);
+                            p.rect_stroke(
+                                row,
+                                row_cr,
+                                Stroke::new(1.0_f32, with_alpha(theme.warm, 155)),
+                                StrokeKind::Inside,
+                            );
+                            p.rect_stroke(
+                                row.shrink(2.4),
+                                CornerRadius::same(2),
+                                Stroke::new(0.7_f32, with_alpha(theme.warm, 62)),
+                                StrokeKind::Inside,
+                            );
+                        } else {
+                            p.rect_filled(
+                                row,
+                                row_cr,
+                                if glass {
+                                    with_alpha(
+                                        mix(theme.surface, theme.accent_soft, 0.75),
+                                        if theme.dark { 210 } else { 225 },
+                                    )
+                                } else {
+                                    mix(theme.accent_soft, theme.surface, 0.25)
+                                },
+                            );
+                            if glass {
+                                paint_glass_rim(&p, row, row_r, &theme, 0.65);
+                            }
+                        }
+                        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+                    } else if resp.hovered() {
                         p.rect_filled(
                             row,
                             row_cr,
-                            if glass {
+                            if vintage {
+                                with_alpha(theme.surface2, if theme.dark { 130 } else { 150 })
+                            } else if glass {
                                 with_alpha(Color32::WHITE, if theme.dark { 30 } else { 96 })
                             } else {
                                 mix(theme.surface2, theme.accent_soft, 0.25)
@@ -3839,7 +6459,21 @@ impl AuraApp {
                         );
                         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
                     }
-                    let (icon, tint) = match item.kind {
+                    let icon_tint = if selected && vintage {
+                        if theme.dark {
+                            theme.warm
+                        } else {
+                            Color32::from_rgb(0xD9, 0xB1, 0x6C)
+                        }
+                    } else {
+                        match item.kind {
+                            SuggKind::History => theme.muted,
+                            SuggKind::Bookmark => theme.accent,
+                            SuggKind::Search => theme.accent,
+                            SuggKind::Open => theme.accent,
+                        }
+                    };
+                    let (icon, _) = match item.kind {
                         SuggKind::History => ("clock", theme.muted),
                         SuggKind::Bookmark => ("bookmark", theme.accent),
                         SuggKind::Search => ("search", theme.accent),
@@ -3849,38 +6483,58 @@ impl AuraApp {
                         &p,
                         Rect::from_center_size(
                             Pos2::new(row.left() + 23.0, row.center().y),
-                            Vec2::splat(17.0),
+                            Vec2::splat(if vintage { 16.0 } else { 17.0 }),
                         ),
                         icon,
-                        tint,
+                        icon_tint,
                     );
                     let title = sanitize_title(&item.title);
+                    let title_col = if selected && vintage {
+                        sel_title
+                    } else {
+                        theme.text
+                    };
                     let tg = truncate_galley(
                         ui.ctx(),
                         &title,
-                        13.8,
-                        sans(600),
-                        theme.text,
+                        if vintage { 17.2 } else { 13.8 },
+                        if vintage {
+                            serif_for(&theme, 600, false)
+                        } else {
+                            sans(600)
+                        },
+                        title_col,
                         row.width() - 58.0,
                     );
                     p.galley(
-                        Pos2::new(row.left() + 44.0, row.center().y - 17.0),
+                        Pos2::new(
+                            row.left() + 44.0,
+                            row.center().y - if vintage { 17.5 } else { 17.0 },
+                        ),
                         tg,
-                        theme.text,
+                        title_col,
                     );
                     let detail = display_url(&item.detail);
+                    let detail_col = if selected && vintage {
+                        sel_muted
+                    } else {
+                        with_alpha(theme.muted, 225)
+                    };
                     let dg = truncate_galley(
                         ui.ctx(),
                         &detail,
-                        11.8,
-                        sans(400),
-                        with_alpha(theme.muted, 225),
+                        if vintage { 10.6 } else { 11.8 },
+                        if vintage { mono_font() } else { sans(400) },
+                        detail_col,
                         row.width() - 58.0,
                     );
                     p.galley(
-                        Pos2::new(row.left() + 44.0, row.center().y + 2.0),
+                        Pos2::new(
+                            row.left() + 44.0,
+                            row.center().y + if vintage { 2.0 } else { 2.0 },
+                        ),
                         dg,
-                        theme.muted,
+                        detail_col,
                     );
                     if resp.clicked() {
                         chosen = Some(item.url.clone());
@@ -3926,6 +6580,13 @@ enum SwitcherAction {
     SwitchSpace(u64),
     OpenInternal(&'static str),
     NewTab,
+    OpenFind,
+    ReopenClosed,
+    CopyAddress,
+    ToggleSidebar,
+    ToggleTheme,
+    ToggleAmbient,
+    ShowShortcuts,
 }
 
 struct SwitcherItem {
@@ -4106,6 +6767,7 @@ impl eframe::App for AuraApp {
         self.sync_address_state(ctx);
         self.handle_shortcuts(ctx);
         self.sync_address_state(ctx);
+        self.sync_find(ctx);
 
         CentralPanel::default()
             .frame(Frame::NONE.fill(self.theme.canvas))
@@ -4131,7 +6793,9 @@ impl eframe::App for AuraApp {
         self.suppress_page_build = false;
         self.draw_space_popup(ctx);
         self.draw_address_suggestions(ctx);
+        self.draw_find_bar(ctx);
         self.draw_quick_switcher(ctx);
+        self.draw_shortcuts_overlay(ctx);
         self.update_window_title(ctx);
         self.request_repaints(ctx);
     }
