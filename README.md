@@ -5,19 +5,23 @@
 > Aura 不包含 V8、不包含 JS 引擎，也不解析任何 HTML/CSS。  
 > 它只渲染 `application/aui` 文档：Flutter 风格的控件树 + TypeLua 脚本。TypeLua 由真正的 TypeLua 编译器（Go 实现）在进程内完成类型擦除，随后运行在沙箱化的 Lua 5.4 虚拟机中。
 
-![The Garden · 亮色主题](docs/screenshots/garden-light.png)
+![New Tab · 和風 Sakura 默认主题](docs/screenshots/newtab-sakura.png)
 
-| 暗色主题 | Aura Search（Wikipedia + DuckDuckGo） |
+| 暗色 · 和風 Sakura | Liquid Glass · 雨 |
 | --- | --- |
-| ![The Garden · 暗色主题](docs/screenshots/garden-dark.png) | ![Search](docs/screenshots/search-dark.png) |
+| ![New Tab dark](docs/screenshots/newtab-sakura-dark.png) | ![Liquid Glass rain](docs/screenshots/ambient-rain-glass.png) |
 
-| Field Notes（TypeLua 状态 + 本地存储） | Plant Explorer（异步 fetch + JSON） |
+| The Garden · 暗色 | 新中式 · Material |
+| --- | --- |
+| ![The Garden dark](docs/screenshots/garden-dark.png) | ![Chinese Material](docs/screenshots/design-chinese-material.png) |
+
+| Field Notes（TypeLua 状态 + 存储） | Plant Explorer（异步 fetch + JSON） |
 | --- | --- |
 | ![Notes](docs/screenshots/notes-light.png) | ![Explore](docs/screenshots/explore-light.png) |
 
-| 设置 / 暗色 | 编译错误页面（TypeLua 类型检查） |
+| 设置 · 和風 Sakura | 设置 · 暗色 |
 | --- | --- |
-| ![Settings](docs/screenshots/settings-dark.png) | ![Compile error](docs/screenshots/compile-error.png) |
+| ![Settings](docs/screenshots/settings-sakura.png) | ![Settings dark](docs/screenshots/settings-dark.png) |
 
 ---
 
@@ -63,12 +67,12 @@ Aura 被拆分为 **3 个独立组件仓库**（各自可独立构建与测试�
 
 ## 亮点
 
-- **Arc 风格的新式界面**：柔和的鼠尾草绿/暖纸色调、圆角浮动内容卡片、胶囊地址栏、Space 切换弹窗、可折叠侧栏（rail 模式）、内嵌渐变与阴影、衬线标题与无衬线正文的编辑感排版。
+- **和風 Sakura · 日式少女心默认配色**：以淡粉樱色、奶油纸面、薰衣草霞光与玫瑰墨色为默认外观（Material 3 × 和風），配以五瓣樱花、轻青海波、柔粉朝日与细腻的衬线标题；界面干净、留白克制，不使用墨绿色作为默认色。仍可随时切换到 Classic（鼠尾草与暖纸）、新中式或 British。
 - **双设计语言 × 四地域审美（设置中自由切换）**：
   - **Material 3**（Google / Android）：色调表面、胶囊按钮/输入框/导航指示器、平面层级、圆形图标按钮、低阴影与 Material You 柔和色块。
   - **Liquid Glass**（Apple 液态玻璃）：悬浮半透明玻璃侧栏/工具栏/弹窗/卡片、平滑网格渐变与高光边缘、柔和光晕与深度阴影、玻璃质感的开关/按钮/输入框。
-  - **地域审美**：**Classic**（鼠尾草与暖纸）、**新中式**（宣纸、朱砂印章「雅」、月洞窗、祥云、墨色远山、鎏金细线）、**和風**（和纸、藍染、樱花朝日「和」、青海波、圆相）、**British**（赛车绿、羊皮纸、黄铜、细格纹、双线框与王冠徽章）；同时切换调色板、标题字形、侧栏与页面装饰纹理以及品牌徽记。
-  - 位于 Settings 的「Design language」与「Regional aesthetic」卡片，带实时预览与说明；
+  - **地域审美**：**和風 · 淡粉桜（默认）**（淡粉樱花、奶油纸面、薰衣草霞光、玫瑰墨色；五瓣樱花、青海波、粉日与「和」印章）、**Classic**（鼠尾草与暖纸）、**新中式**（宣纸、朱砂印章「雅」、月洞窗、祥云、墨色远山、鎏金细线）、**British**（赛车绿、羊皮纸、黄铜、细格纹、双线框与王冠徽章）；同时切换调色板、标题字形、侧栏与页面装饰纹理以及品牌徽记。
+  - 位于 Settings 的「Design language」与「Regional palette」卡片，带简洁的实时色样与说明；界面文案与徽标克制，不使用过量胶囊徽章或装饰色块。
 - **艺术化的本地时间与天气氛围（默认开启，可关闭）**：
   - 本地时钟驱动昼夜：清晨暖光、白天日光弧、黄昏琥珀、夜晚冷蓝月光与闪烁星辰；不联网、不读取位置。
   - 天气氛围可选：**Auto / Clear / Rain / Snow / Cloudy / Mist**。雨天在外层玻璃上有细密雨丝、凝结水珠与带拖尾/高光的水滴沿玻璃缓缓下滑；雪天有随风回旋的飘雪与 Liquid Glass 下的散景光斑；多云有缓慢漂移的云层；薄雾有低回流动的雾带与露珠；Clear 展示日月轨迹与星空。
@@ -106,15 +110,15 @@ Aura 被拆分为 **3 个独立组件仓库**（各自可独立构建与测试�
 
 ## 设计语言与氛围
 
-在 Settings 中可自由组合 **Light / Dark × Material 3 / Liquid Glass × Classic / 新中式 / 和風 / British**，并开启或关闭 **本地时间与天气氛围**（默认开启）：本地时钟驱动晨昏与月夜星空；雨天雨滴在玻璃上凝结、拖尾下滑，雪天回旋飘雪，多云与薄雾缓慢流动。氛围只读取设备时钟，不联网、不读取位置。
+默认外观为 **Light × Material 3 × 和風（淡粉桜）× 本地时间/天气氛围开启**。在 Settings 中可自由组合 **Light / Dark × Material 3 / Liquid Glass × 和風 / Classic / 新中式 / British**，并开关 **Time & weather** 氛围：本地时钟驱动晨昏与月夜星空，和風晴日有缓缓飘落的花瓣；雨天雨滴在玻璃上凝结、拖尾下滑，雪天回旋飘雪，多云与薄雾缓慢流动。氛围只读取设备时钟，不联网、不读取位置。
 
-| Liquid Glass · 雨（亮色） | Liquid Glass · 雨（暗色） |
+| 和風 · 雨（Material 3） | Liquid Glass · 雨（暗色） |
 | --- | --- |
-| ![Liquid Glass rain](docs/screenshots/ambient-rain-glass.png) | ![Liquid Glass rain dark](docs/screenshots/ambient-rain-glass-dark.png) |
-| Liquid Glass · 月夜星空 | 新中式 · Material |
-| ![Liquid Glass night](docs/screenshots/ambient-night-glass.png) | ![Chinese Material](docs/screenshots/design-chinese-material.png) |
-| 和風 · Liquid Glass | Settings · Ambient time & weather |
-| ![Japanese Liquid Glass](docs/screenshots/design-japanese-glass.png) | ![Settings ambient](docs/screenshots/settings-ambient.png) |
+| ![Sakura rain material](docs/screenshots/garden-rain-sakura.png) | ![Liquid Glass rain dark](docs/screenshots/ambient-rain-glass-dark.png) |
+| Liquid Glass · 夜 | 和風 · Liquid Glass |
+| ![Liquid Glass night](docs/screenshots/ambient-night-glass.png) | ![Japanese Liquid Glass](docs/screenshots/design-japanese-glass.png) |
+| 和風 Sakura · 暗色 New Tab | Settings · Time & weather |
+| ![Sakura dark](docs/screenshots/newtab-sakura-dark.png) | ![Settings ambient](docs/screenshots/settings-ambient.png) |
 
 ---
 
@@ -332,8 +336,8 @@ line 9:9  type '42' is not assignable to type 'string'  [TL3010]
 ![折叠后的侧栏](docs/screenshots/collapsed-rail.png)
 
 - 左侧栏：地域品牌徽记（Classic 叶形光球 / 新中式「雅」印章 / 和風「和」印章 / British 王冠徽章）、Space 切换卡片与弹窗、当前 Space 的标签页列表（支持滚动、加载中旋转指示、关闭按钮）、New Tab、底部 History / Bookmarks / Settings 入口；外观随 Material / Liquid Glass 与地域审美变化。
-- 外观设置：Settings 中可切换 Light/Dark、Design language（Material / Liquid Glass）、Regional aesthetic（Classic / 新中式 / 和風 / British），持久化到 `state.json` 并即时重渲染所有页面与外壳。
-- 氛围设置：Settings 的「Ambient time & weather」卡片可开关本地时间/天气氛围（默认开启）并选择 Auto / Clear / Rain / Snow / Cloudy / Mist 天气心情；本地时钟只取设备时间，不发起网络请求也不读取位置。
+- 外观设置：默认 Light / Material 3 / 和風（淡粉桜）；Settings 中可切换 Light/Dark、Design language（Material / Liquid Glass）、Regional palette（和風 / Classic / 新中式 / British），持久化到 `state.json` 并即时重渲染所有页面与外壳。
+- 氛围设置：Settings 的「Time & weather」卡片可开关本地时间/天气氛围（默认开启）并选择 Auto / Clear / Rain / Snow / Cloudy / Mist 天气心情；和風晴日会飘落少量樱花瓣；本地时钟只取设备时间，不发起网络请求也不读取位置。
 - 折叠后变为 64px 的图标轨道：Space 圆点、标签页徽标、新建 Space / 新建标签、底部入口与展开按钮。
 - 顶部工具栏：后退 / 前进 / 刷新（加载时显示旋转环）组成胶囊、地址栏（HTTPS 锁 / HTTP 提示 / `aura://` 星标、输入时高亮焦点环与历史/书签建议）、书签星标。
 - 地址栏行为：像 Arc 一样去掉 `https://` 显示；输入支持裸域名（`example.com`）、本地地址（`127.0.0.1:8787`、`localhost:8787` 自动 `http://`）、显式 `http(s)://`、`aura://...`，其余视为搜索（`aura://search?q=...`）；`file:`、`javascript:` 等协议会被明确拒绝。

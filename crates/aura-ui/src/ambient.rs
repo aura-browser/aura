@@ -8,10 +8,11 @@
 //! and stateless. Alpha values stay low so text on glass panels and the page
 //! card always keeps strong contrast.
 
+use aura_aui::theme::RegionStyle;
 use aura_aui_render::theme::{mix, with_alpha};
 use aura_aui_render::{paint_soft_glow, ChromeTheme};
 use chrono::Timelike;
-use eframe::egui::{Color32, Painter, Pos2, Rect, Shape, Stroke};
+use eframe::egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, Vec2};
 use std::f32::consts::{PI, TAU};
 use std::time::Duration;
 
@@ -220,6 +221,15 @@ impl Ambient {
             }
             Weather::Clear | Weather::Auto => {}
         }
+
+        // The Japanese sakura palette gets a few drifting petals in gentle
+        // weather; kept very light so they never distract from content.
+        if theme.region == RegionStyle::Japanese
+            && !matches!(weather, Weather::Rain | Weather::Snow)
+        {
+            let count = if theme.is_glass() { 14 } else { 9 };
+            self.paint_petals(&p, full, theme, count, 0x5A4B);
+        }
     }
 
     /// Drops, flakes or mist painted directly on the sidebar glass pane so
@@ -273,6 +283,14 @@ impl Ambient {
                     }
                 }
             }
+        }
+        if theme.region == RegionStyle::Japanese
+            && matches!(
+                self.weather.resolved(),
+                Weather::Clear | Weather::Auto | Weather::Cloudy | Weather::Mist
+            )
+        {
+            self.paint_petals(&p, panel, theme, 4, 0x9B7);
         }
     }
 
@@ -538,6 +556,56 @@ impl Ambient {
             };
         if star_strength > 0.04 {
             self.paint_stars(p, full, theme, star_strength, 0x5712, 46);
+        }
+    }
+
+    fn paint_petals(&self, p: &Painter, rect: Rect, theme: &ChromeTheme, count: u32, seed: u32) {
+        if rect.width() < 24.0 || rect.height() < 24.0 {
+            return;
+        }
+        let t = self.time as f32;
+        let dark = theme.dark;
+        let base = mix(theme.warm, theme.accent, 0.32);
+        let h = rect.height() + 60.0;
+        let w = rect.width();
+        for i in 0..count {
+            let speed = 11.0 + hash01(i, seed + 1) * 16.0;
+            let sway = 12.0 + hash01(i, seed + 2) * 22.0;
+            let phase = hash01(i, seed + 3) * TAU;
+            let y = rect.top() - 30.0 + (hash01(i, seed + 4) * h + t * speed).rem_euclid(h);
+            let x = rect.left()
+                + 12.0
+                + hash01(i, seed + 5) * (w - 24.0).max(1.0)
+                + (t * 0.42 + phase).sin() * sway
+                + (t * 0.23 + phase * 1.7).sin() * sway * 0.35;
+            let fade = smoothstep(rect.top() - 30.0, rect.top() + 30.0, y)
+                * (1.0 - smoothstep(rect.bottom() - 30.0, rect.bottom() + 30.0, y));
+            if fade <= 0.01 {
+                continue;
+            }
+            let rot = phase + t * (0.30 + hash01(i, seed + 6) * 0.45);
+            let size = 3.6 + hash01(i, seed + 7) * 3.8;
+            let alpha = clamp_alpha(
+                (if dark { 105.0 } else { 130.0 }) * fade * (0.55 + 0.35 * hash01(i, seed + 8)),
+            );
+            if alpha == 0 {
+                continue;
+            }
+            let dir = Vec2::new(rot.cos(), rot.sin());
+            let perp = Vec2::new(-rot.sin(), rot.cos());
+            let origin = Pos2::new(x, y);
+            let mut pts = Vec::with_capacity(8);
+            for k in 0..8 {
+                let a = k as f32 / 8.0 * TAU;
+                let along = a.cos() * size;
+                let across = a.sin() * size * 0.52;
+                pts.push(origin + dir * along + perp * across);
+            }
+            p.add(Shape::convex_polygon(
+                pts,
+                with_alpha(base, alpha),
+                Stroke::NONE,
+            ));
         }
     }
 

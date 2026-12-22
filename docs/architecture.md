@@ -91,16 +91,16 @@ Aura 由 **三个独立组件仓库** 与 **一个组合仓库（umbrella）** �
 
 ## 5. 桌面外壳（本仓库 `crates/aura-ui`）
 
-- **主题/样式**：`ChromeTheme::new_styled` / `LayoutTheme::new_styled` 由 `ThemeTokens::for_style(theme, UiStyle, RegionStyle)` 生成；`UiStyle` 支持 Material 3 与 Liquid Glass，`RegionStyle` 支持 Classic / 新中式 / 和風 / British。外壳的 `paint_canvas_backdrop`、`paint_brand_orb`、`paint_panel` 与渲染器的 `motifs.rs`（`paint_glass_rim`、`paint_rounded_gradient`、`paint_soft_glow`、`paint_watermark`）共同实现材质、圆角、高光与地域纹样；`apply_style` 同步映射 egui `Visuals`。主题/设计语言/地域切换时引擎更新所有 VM 的 `theme` 并重渲染，外壳重建 `ChromeTheme` 并跳过一次页面布局重建，等字体/主题稳定后再构建缓存（避免 egui 字形图集失效）。
+- **主题/样式**：`ChromeTheme::new_styled` / `LayoutTheme::new_styled` 由 `ThemeTokens::for_style(theme, UiStyle, RegionStyle)` 生成；默认是 `Material 3 × 和風（淡粉桜）`（`RegionStyle::default() == Japanese`，`UiStyle::default() == Material`）。`UiStyle` 支持 Material 3 与 Liquid Glass，`RegionStyle` 支持 和風 / Classic / 新中式 / British。外壳的 `paint_canvas_backdrop`、`paint_brand_orb`、`paint_panel` 与渲染器的 `motifs.rs`（`paint_glass_rim`、`paint_rounded_gradient`、`paint_soft_glow`、`paint_watermark`）共同实现材质、圆角、高光与地域纹样；`apply_style` 同步映射 egui `Visuals`。主题/设计语言/地域切换时引擎更新所有 VM 的 `theme` 并重渲染，外壳重建 `ChromeTheme` 并跳过一次页面布局重建，等字体/主题稳定后再构建缓存（避免 egui 字形图集失效）。
 - **主区域**：`CentralPanel` 填充；画布底色 + 两个柔和径向光晕；286 px 侧栏或 64 px 折叠 rail 独立绘制渐变/细边框；主区 = 胶囊工具栏（返回/前进/刷新 + 地址胶囊 + 星标）+ 圆角页面卡片（柔和阴影、1px 边框、裁剪与圆角遮罩）。
 - **页面缓存**：`PageCache { tab_id, epoch, dark, images_version, viewport, tree, layout }`；任一键变化才通过 `build_page_cache(ctx, &mut PageHost, ...)` 重新布局。`PageHost` 将 `lookup_image/image_state/invoke_callback/activate_link` 转给 `Browser`。
 - **交互**：`draw_page` 的点击/输入/切换通过 widget id 回调 `invoke_callback_by_id`，总能命中最新树；滚动偏移按滚动节点 id 存在 `PageState`；`TextField` 用 egui 原生编辑控件（IME/选择/密码模式），Enter 保持焦点。图片经 `ImageEntry::Loaded(Arc<DecodedImage>)` 的共享 RGBA 上传纹理（最近 72 个，`cover`/`contain`/`fill` + 圆角）。
 - **错误/加载页面**：原生绘制在卡片内；错误类型着色、衬线标题、编译诊断代码块（最多 6 条），按情况显示 Try again / Go back / Start page。
 - **地址栏**：非编辑态隐藏 `http(s)://` 前缀但内置页显示完整 `aura://...`，安全图标区分 `aura://`/HTTPS/HTTP；点击/`Ctrl+L`/`Ctrl+K` 进入编辑并全选，输入时在下方 `Area` 显示书签/历史建议（最多 6 条）与搜索/打开行；点击建议可直接导航，Enter 提交，Esc 取消。
 - **Space 弹窗 / Toast**：`Area` 前景层；Space 行（颜色/名称/标签数/勾选）与 New space（最多 12 个 Space）；Toast 底部居中、淡入淡出、最多 3 条。
-- **氛围引擎（`ambient.rs`）**：读取设备本地时钟与设置中的 `ambient` / `weather`，按 `Mood`（黎明/白天/黄昏/夜晚权重）和天气绘制：昼夜光色与日月轨迹、星空；雨（细密雨丝、凝结水珠、带拖尾与高光的滑落水滴，作用于画布、侧栏玻璃和 Liquid Glass 页面边缘）、雪（回旋飘雪与玻璃散景光斑）、云（缓慢漂移的柔和云层）、雾（低回雾带与露珠）。所有粒子由确定性哈希动画驱动、无状态且平滑循环；不联网、不读位置。环境关闭时跳过动画与重绘调度。
+- **氛围引擎（`ambient.rs`）**：读取设备本地时钟与设置中的 `ambient` / `weather`，按 `Mood`（黎明/白天/黄昏/夜晚权重）和天气绘制：昼夜光色与日月轨迹、星空；雨（细密雨丝、凝结水珠、带拖尾与高光的滑落水滴，作用于画布、侧栏玻璃和 Liquid Glass 页面边缘）、雪（回旋飘雪与玻璃散景光斑）、云（缓慢漂移的柔和云层）、雾（低回雾带与露珠）；和風晴日另有少量缓缓飘落的五瓣樱花瓣。所有粒子由确定性哈希动画驱动、无状态且平滑循环；不联网、不读位置。环境关闭时跳过动画与重绘调度。
 - **重绘调度**：仅在忙碌、图片版本变化、toast、Spinner、下一个定时器到期或氛围动画需要下一帧（雨/雪 33ms、云/雾 55ms、晴夜 110ms、晴昼 240ms）时 `request_repaint_after`，否则空闲不重绘。
-- **半透明玻璃页面**：`LayoutTheme` 的 Glass 背景在渲染器中以半透明填充，使外壳画布上的天气/昼夜氛围能透过整个页面与卡片；侧栏/工具栏/弹窗与卡片使用玻璃高光边缘、圆角渐变、平滑径向光晕与柔和分层阴影。
+- **干净纸面与玻璃**：Material 页面以干净的色调纸面为主，仅保留地域水印（和風为五瓣樱花、青海波、粉日与圆相；新中式为月洞窗/祥云/印章；British 为细格纹与双线框）；Glass 页面背景以半透明填充，使天气/昼夜氛围透过整页与卡片，侧栏/工具栏/弹窗与卡片使用玻璃高光边缘、圆角渐变、平滑径向光晕与柔和分层阴影。
 - **字体/图标**：捆绑 Plus Jakarta Sans 5 字重 + Instrument Serif + Liberation Serif（英国地域衬线，均 SIL OFL 1.1，`repos/aui/assets/fonts/`），系统 CJK 回退；41 个 24×24 手绘矢量图标（`repos/aui/crates/aura-aui-render/src/icons.rs`），无图标字体/网络资源。
 
 ## 6. 演示站点与示例

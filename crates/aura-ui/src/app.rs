@@ -69,13 +69,7 @@ fn serif_for(theme: &ChromeTheme, weight: u16, italic: bool) -> FontFamily {
 
 fn brand_font(theme: &ChromeTheme) -> FontFamily {
     match theme.region {
-        RegionStyle::Classic => {
-            if theme.is_material() {
-                sans(800)
-            } else {
-                sans(700)
-            }
-        }
+        RegionStyle::Classic => sans(700),
         _ => serif_for(theme, 600, false),
     }
 }
@@ -512,12 +506,13 @@ fn paint_tab_badge(p: &egui::Painter, rect: Rect, title: &str, url: &str, theme:
                 .map(|ch| ch.to_uppercase().to_string())
                 .unwrap_or_else(|| "•".into())
         });
-    let palette: [(&str, &str); 5] = [
-        ("#2F6F5B", "#6FB596"),
-        ("#C77B4C", "#E8B58C"),
-        ("#4D6FA8", "#8FB0E2"),
-        ("#985A78", "#D59AB7"),
-        ("#6C7F3E", "#A9C27A"),
+    let palette: [(&str, &str); 6] = [
+        ("#B56B84", "#E6B3C4"),
+        ("#6F80A8", "#B9C5E2"),
+        ("#8C6F9E", "#CDB9DA"),
+        ("#A8815E", "#E0C3A8"),
+        ("#5F8C86", "#B4D4CE"),
+        ("#A56B62", "#E2B8B0"),
     ];
     let h = host
         .bytes()
@@ -803,28 +798,13 @@ fn paint_canvas_backdrop(p: &egui::Painter, full: Rect, theme: &ChromeTheme, amb
     p.rect_filled(full, 0.0, theme.canvas);
     match theme.style {
         UiStyle::Material => {
+            // Clean paper: just a gentle tonal wash, so regional ornaments and
+            // page content carry the character instead of decorative blobs.
             paint_linear_gradient(
                 p,
                 full,
                 &[theme.canvas_top, theme.canvas, theme.canvas_bottom],
                 true,
-            );
-            // Quiet Material You tonal shapes: flat, generous, tinted by the
-            // regional palette.
-            p.circle_filled(
-                Pos2::new(full.right() - 30.0, full.top() - 30.0),
-                390.0,
-                with_alpha(theme.glow_a, if dark { 34 } else { 24 }),
-            );
-            p.circle_filled(
-                Pos2::new(full.right() + 60.0, full.bottom() + 80.0),
-                300.0,
-                with_alpha(theme.glow_b, if dark { 24 } else { 32 }),
-            );
-            p.circle_filled(
-                Pos2::new(full.left() + 80.0, full.bottom() - 40.0),
-                230.0,
-                with_alpha(theme.glow_c, if dark { 30 } else { 36 }),
             );
         }
         UiStyle::Glass => {
@@ -834,7 +814,7 @@ fn paint_canvas_backdrop(p: &egui::Painter, full: Rect, theme: &ChromeTheme, amb
                 &[theme.canvas_top, theme.canvas, theme.canvas_bottom],
                 true,
             );
-            let base_a = if dark { 110.0 } else { 135.0 };
+            let base_a = if dark { 80.0 } else { 98.0 };
             let specs = [
                 (
                     Pos2::new(full.right() - 40.0, full.top() + 20.0),
@@ -875,7 +855,7 @@ fn paint_canvas_backdrop(p: &egui::Painter, full: Rect, theme: &ChromeTheme, amb
                 Pos2::new(full.left() + 560.0, full.top() + 20.0),
                 260.0,
                 Color32::WHITE,
-                if dark { 12.0 } else { 52.0 },
+                if dark { 10.0 } else { 30.0 },
             );
         }
     }
@@ -1366,16 +1346,6 @@ impl AuraApp {
                 &[theme.sidebar_top, theme.sidebar_bottom],
                 true,
             );
-            sp.circle_filled(
-                Pos2::new(full_rect.right() - 36.0, full_rect.top() + 70.0),
-                160.0,
-                with_alpha(theme.glow_a, if theme.dark { 26 } else { 18 }),
-            );
-            sp.circle_filled(
-                Pos2::new(full_rect.left() - 30.0, full_rect.bottom() - 110.0),
-                170.0,
-                with_alpha(theme.glow_b, if theme.dark { 22 } else { 26 }),
-            );
             p.line_segment(
                 [
                     Pos2::new(full_rect.right() - 0.5, full.top()),
@@ -1433,13 +1403,13 @@ impl AuraApp {
             let tg = make_galley(
                 ui.ctx(),
                 tag,
-                9.2,
+                9.6,
                 sans(600),
-                theme.accent,
+                with_alpha(theme.accent, 215),
                 90.0,
                 1,
                 Align::LEFT,
-                0.9,
+                0.4,
                 None,
             );
             let tx = x0 + 36.0 + gw + 8.0;
@@ -1542,20 +1512,20 @@ impl AuraApp {
             theme.text,
         );
         let sub = format!(
-            "SPACE  ·  {} {}",
+            "{} {}",
             tab_count,
-            if tab_count == 1 { "TAB" } else { "TABS" }
+            if tab_count == 1 { "tab" } else { "tabs" }
         );
         let sub_g = make_galley(
             ui.ctx(),
             &sub,
-            9.6,
-            sans(600),
+            10.4,
+            sans(500),
             with_alpha(theme.muted, 220),
             space_rect.width() - 90.0,
             1,
             Align::LEFT,
-            0.8,
+            0.2,
             None,
         );
         p.galley(
@@ -1583,14 +1553,14 @@ impl AuraApp {
         let label_y = space_rect.bottom() + 18.0;
         let label_g = make_galley(
             ui.ctx(),
-            "OPEN TABS",
-            10.0,
+            "Open tabs",
+            11.2,
             sans(600),
             with_alpha(theme.muted, 225),
             200.0,
             1,
             Align::LEFT,
-            0.9,
+            0.2,
             None,
         );
         let label_h = label_g.size().y;
