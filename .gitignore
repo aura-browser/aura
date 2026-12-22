@@ -2,3 +2,8 @@
 **/*.rs.bk
 *.tmp
 .DS_Store
+
+# Release binaries mirrored for the deployed static site
+/web/downloads/
+__pycache__/
+*.pyc

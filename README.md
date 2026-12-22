@@ -35,6 +35,7 @@
 - [亮点](#亮点)
 - [设计语言与氛围](#设计语言与氛围)
 - [发布版本（Windows x64 / macOS arm64）](#发布版本windows-x64--macos-arm64)
+- [项目官网](#项目官网)
 - [快速开始](#快速开始)
 - [演示站点 The Garden](#演示站点-the-garden)
 - [AuraUI 语言](#auraui-语言)
@@ -160,6 +161,18 @@ Aura 被拆分为 **3 个独立组件仓库**（各自可独立构建与测试�
 - 当前 `v0.1.0` 校验文件随 Release 提供（`checksums-windows-x64.txt`、`checksums-macos-arm64.txt`）。
 - **暂不支持**：Linux、Windows ARM64、Intel（x86_64）macOS、Windows 安装器（MSI/NSIS）。
 - **签名状态**：Windows 构建尚未 Authenticode 签名（SmartScreen 可能提示，请核对 SHA-256 后选择「仍要运行」）；macOS 构建为 ad-hoc 签名、未做 Developer ID 签名与 Apple 公证，首次需右键「打开」或移除 quarantine 属性。
+
+
+---
+
+## 项目官网
+
+静态项目展示页已部署在 **<http://47.96.73.32:18112/>**，源码位于 [`web/`](web/)：
+
+- **视觉**：沿用 Aura 的 Vintage 1999 档案馆语言（羊皮纸、墨绿、朱砂、黄铜、Cormorant Garamond / Cinzel / Plus Jakarta Sans），响应式布局，无外部字体、CDN、统计或追踪请求。
+- **可交互内容**：三种设计语言实时预览、Focus 番茄钟网页预览、图版分类筛选与键盘可操作灯箱、SHA-256 一键复制（HTTP 下自动回退到 `execCommand('copy')`）。
+- **下载镜像**：Windows x64 ZIP、macOS arm64 DMG/ZIP 与规范化后的校验文件位于 `web/downloads/`（构建产物不纳入 Git），页面上同时保留 GitHub Release 原始链接。
+- **生成与部署**：`python3 scripts/build_web_assets.py` 从仓库截图、捆绑字体与图标生成 WebP / WOFF2 / favicon / `og.png`（需要 Python Pillow 与 fontTools）；站点文件同步到服务器 `/opt/aura/public`，由 Nginx 监听 `18112`（`/etc/nginx/sites-available/aura`），启用 gzip、静态缓存策略、CSP（`default-src 'self'`）、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy` 与自定义 Vintage 404 页面。
 
 ---
 
